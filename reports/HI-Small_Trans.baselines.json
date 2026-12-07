@@ -30,62 +30,62 @@
       "threshold": 1.0000000971841025
     },
     "B1_lgbm_velocity": {
-      "pr_auc": 0.49561988877492297,
-      "roc_auc": 0.9834733577258954,
-      "f1": 0.5013642564802183,
-      "precision": 0.6481481481481481,
-      "recall": 0.40878754171301446,
-      "precision_at_k": 0.4866518353726363,
-      "alerts": 1134,
+      "pr_auc": 0.4927978553211683,
+      "roc_auc": 0.9834018276142742,
+      "f1": 0.4875659382064808,
+      "precision": 0.7558411214953271,
+      "recall": 0.35984427141268077,
+      "precision_at_k": 0.4872080088987764,
+      "alerts": 856,
       "positives": 1798,
       "n": 1015882,
-      "threshold": 0.13665752546582527,
-      "best_iteration": 250,
+      "threshold": 0.19906124219272558,
+      "best_iteration": 258,
       "n_features": 24,
       "top_features": [
         [
           "fmt",
-          0.1733
+          0.1717
         ],
         [
           "log_amount",
-          0.1075
+          0.1083
         ],
         [
           "src_out_cnt_1h",
-          0.0678
-        ],
-        [
-          "src_out_cnt_7d",
-          0.0553
+          0.0671
         ],
         [
           "amount_vs_src_avg_out_7d",
-          0.0524
+          0.0531
+        ],
+        [
+          "src_out_cnt_7d",
+          0.053
         ],
         [
           "src_out_sum_7d",
           0.0507
         ],
         [
-          "dst_in_cnt_7d",
-          0.0497
-        ],
-        [
           "weekday",
-          0.0478
+          0.0483
         ],
         [
           "dst_in_cnt_1h",
-          0.0474
+          0.0479
+        ],
+        [
+          "dst_in_cnt_7d",
+          0.0469
         ],
         [
           "dst_in_sum_24h",
-          0.0441
+          0.044
         ],
         [
           "dst_in_sum_7d",
-          0.0388
+          0.0433
         ],
         [
           "dst_in_sum_1h",
@@ -94,75 +94,75 @@
       ]
     },
     "B2_lgbm_graph": {
-      "pr_auc": 0.6740632793471852,
-      "roc_auc": 0.9859375785036428,
-      "f1": 0.6809364548494983,
-      "precision": 0.8540268456375839,
-      "recall": 0.5661846496106785,
-      "precision_at_k": 0.6484983314794216,
-      "alerts": 1192,
+      "pr_auc": 0.6618039980399337,
+      "roc_auc": 0.9862791109633722,
+      "f1": 0.6637137989778535,
+      "precision": 0.8566402814423922,
+      "recall": 0.5417130144605117,
+      "precision_at_k": 0.635706340378198,
+      "alerts": 1137,
       "positives": 1798,
       "n": 1015882,
-      "threshold": 0.20003235184118773,
-      "best_iteration": 811,
+      "threshold": 0.308222772366729,
+      "best_iteration": 374,
       "n_features": 48,
       "top_features": [
         [
           "src_passthrough_1h",
-          0.1948
+          0.2125
         ],
         [
           "dst_age_h",
-          0.1117
+          0.1156
         ],
         [
           "dst_in_sum_1h",
-          0.0783
+          0.085
         ],
         [
           "pair_prior_cnt",
-          0.0743
-        ],
-        [
-          "log_amount",
-          0.0378
+          0.0829
         ],
         [
           "fmt",
-          0.0335
+          0.0373
         ],
         [
-          "src_age_h",
-          0.0289
+          "log_amount",
+          0.0355
         ],
         [
           "src_in_cnt_7d",
-          0.0276
+          0.0284
         ],
         [
-          "dst_out_sum_7d",
-          0.0258
-        ],
-        [
-          "dst_in_sum_7d",
-          0.0257
+          "src_age_h",
+          0.0266
         ],
         [
           "amount_vs_src_in_24h",
-          0.0252
+          0.0225
         ],
         [
-          "amount_vs_src_avg_out_7d",
-          0.0224
+          "dst_in_sum_7d",
+          0.021
+        ],
+        [
+          "dst_out_sum_7d",
+          0.0207
+        ],
+        [
+          "src_out_cnt_1h",
+          0.0202
         ]
       ]
     }
   },
   "timings": {
-    "features_s": 0.2139063670001633,
-    "B1_lgbm_velocity_train_s": 36.39537899500283,
-    "B1_lgbm_velocity_predict_us_per_txn": 1.5326664829168148,
-    "B2_lgbm_graph_train_s": 116.53917172599904,
-    "B2_lgbm_graph_predict_us_per_txn": 7.850347914423868
+    "features_s": 42.92829388900009,
+    "B1_lgbm_velocity_train_s": 38.96079034200011,
+    "B1_lgbm_velocity_predict_us_per_txn": 1.8495489564732932,
+    "B2_lgbm_graph_train_s": 64.09372619799979,
+    "B2_lgbm_graph_predict_us_per_txn": 3.109885006329497
   }
 }

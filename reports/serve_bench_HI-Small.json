@@ -1,0 +1,13 @@
+{
+  "transactions": 100000,
+  "throughput_tps": 6415.061733146874,
+  "latency_ms": {
+    "p50": 0.10850600006051536,
+    "p95": 0.2510730500716818,
+    "p99": 0.5412252197811539,
+    "p99.9": 1.5094732942111642
+  },
+  "latency_ms_max": 323.6787429996184,
+  "alerts": 0,
+  "note": "single process, one request per transaction, in-process state (no network/Redis), LightGBM predict called per request; first 1,000 requests excluded as warm-up"
+}
