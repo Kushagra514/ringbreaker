@@ -2,5 +2,9 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+logs/
 data/
+# large generated artefacts (regenerate with the CLI)
+reports/gnn_artifacts*/
 reports/*.txt
+reports/*.pt
