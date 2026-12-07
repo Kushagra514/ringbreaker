@@ -2,9 +2,10 @@
 
 Real-time mule-account and money-laundering-ring detection on payment graphs.
 
-**Status: milestones 1, 2 and the core of 3 done** (features, baselines, causal GNN, hybrid,
-real-time scorer with a training/serving parity test). Streaming infra, ring mining, the
-investigator console and drift experiments are next (see roadmap).
+**Status: milestones 1, 2 and 3 done** (features, baselines, causal GNN, hybrid, and a streaming
+service: Redpanda → worker → Redis → LightGBM, plus a FastAPI scoring endpoint, all in Docker
+Compose, with bit-exact parity against the offline pipeline). Ring mining, the investigator
+console and drift experiments are next (see roadmap).
 
 ## Why
 UPI-linked fraud reached about 28 lakh cases in 2025, and regulators (RBI MuleHunter.AI, NPCI)
@@ -56,6 +57,40 @@ not yet investigated).
 found two real skew bugs while I was building this: float32 rounding order, and float
 prefix-sum drift. Window sums are now exact integers in hundredths on both sides.
 
+## Streaming service
+```
+ payment switch ──► Redpanda (Kafka API) ──► worker ──► Redis (event-set state, one Lua call/txn)
+   (replay CLI)        topic: txns             │  └─► LightGBM B2 ──► topics: scores, alerts
+                                               └─► Prometheus metrics :9100
+ client ──HTTP POST /score──► FastAPI (same store + model) ──► score + alert + features
+```
+`docker compose up -d --build` starts Redis, Redpanda, the topics, the API (`:8000`) and the
+worker (`:9100/metrics`). `scripts/reset_stack.sh` empties it; `ringbreaker replay --raw ... --rate 2000`
+feeds it. Everything below was measured on the 12-core laptop on first transactions of HI-Small
+(`reports/streaming_bench_HI-Small.json`).
+
+| What | Result |
+|---|---|
+| Parity: 100K real transactions through Kafka → worker → Redis → LightGBM vs offline batch scores | **identical, max abs diff 0.0** |
+| Worker throughput, one process, unthrottled replay | **about 10K txn/s** (was 5.4K/s before collapsing ~15 Redis commands per txn into one Lua script) |
+| Worker end-to-end latency (produce → score delivered) at 2,000 txn/s | mean 32.6 ms (measured before the Lua change, not re-measured) |
+| `POST /score`, one uvicorn process, concurrency 1 | p50 1.4 ms, p95 2.1 ms, p99 3.0 ms, 667 req/s |
+| `POST /score`, concurrency 32 | 633 req/s, p50 33 ms, p99 196 ms. This is queueing on one Python process, not slower work |
+
+Design decisions worth defending:
+- **State is a set of timestamped events, not running counters.** Every feature is "events with
+  time strictly before t" (`ZRANGEBYSCORE ... (t`). So redelivering a Kafka message is harmless
+  (same member, same score), same-minute events do not see each other (matching offline), and a
+  late event still gets correct point-in-time features inside the 7-day retention.
+- **One Lua script per transaction.** It reads the four account windows, first-seen and pair
+  history, then writes the transaction's own events, atomically and in one round trip. Redis
+  runs scripts one at a time, so a pipelined batch is applied in order.
+- **At-least-once, not exactly-once.** The worker flushes outputs, then commits offsets about every
+  second. A crash replays up to a second of input, and the idempotent store makes that safe.
+- **Ordering:** each topic has one partition, because transaction k+1's features depend on k.
+- **Shared code on both paths:** `derive_features` is the single function that turns window
+  aggregates into model inputs for the in-memory engine, Redis worker and API.
+
 ## How it works
 | Piece | File |
 |---|---|
@@ -66,7 +101,10 @@ prefix-sum drift. Window sums are now exact integers in hundredths on both sides
 | Rules (B0), LightGBM (B1/B2), imbalance-aware metrics | `rules.py`, `baselines.py`, `evaluate.py` |
 | Causal temporal GNN: 2-hop, last-K earlier neighbours per direction, separate weights for in/out edges, mean/max/count aggregation | `gnn.py` |
 | Stacking with out-of-fold GNN outputs (no label leakage), resumable stages | `gnn_run.py` |
-| Real-time scorer and latency benchmark | `scorer.py` |
+| Real-time scorer and latency benchmark (in-memory) | `scorer.py` |
+| Redis feature store (Lua), model bundle | `store.py`, `model.py` |
+| Kafka scoring worker, API, replay tool | `worker.py`, `service.py`, `replay.py` |
+| Compose stack, Dockerfile, reset + load-test scripts | `docker-compose.yml`, `Dockerfile`, `scripts/` |
 
 Design choices worth defending:
 - **Why a causal GNN, not the paper's transductive one:** a live system cannot see future transactions.
@@ -77,11 +115,16 @@ Design choices worth defending:
 ## Quickstart
 ```bash
 uv venv -p 3.12 .venv && uv pip install -p .venv -e ".[dev]" torch
-.venv/bin/pytest -q                                   # 12 tests
+.venv/bin/pytest -q                                   # core tests; the Redis/API tests need REDIS_URL (default redis://127.0.0.1:6390/0) and skip otherwise
 # get HI-Small_Trans.csv (Kaggle: "IBM Transactions for Anti Money Laundering (AML)") into data/raw/
 .venv/bin/ringbreaker baselines --raw data/raw/HI-Small_Trans.csv
 .venv/bin/ringbreaker gnn --raw data/raw/HI-Small_Trans.csv --epochs 20
 .venv/bin/ringbreaker serve-bench --raw data/raw/HI-Small_Trans.csv
+# streaming stack
+docker compose up -d --build
+.venv/bin/ringbreaker replay --raw data/raw/HI-Small_Trans.csv --limit 100000 --rate 2000
+curl -s localhost:9100/metrics | grep rb_worker_txns_total
+.venv/bin/python scripts/load_test_api.py --raw data/raw/HI-Small_Trans.csv --n 20000 --concurrency 32
 # or without the real data:
 .venv/bin/ringbreaker simulate --out data/raw/sim_upi.csv
 ```
@@ -91,13 +134,18 @@ Runs on a 14 GB laptop: baselines about 3 min, GNN + hybrid about 30 min on an R
 - Single seed per model, so no confidence intervals yet. Adding multi-seed runs is next.
 - Simulator laundering amounts are easier to separate than real data; use it for pipeline tests
   and drift experiments, not headline numbers.
-- Serving numbers are in-process, without network, Redis or a feature store in the loop.
+- The `serve-bench` numbers are in-process (no network or Redis); the streaming numbers above are the realistic ones.
+- Streaming runs one ordered partition and one worker (about 10K txn/s). Going further needs account-sharded state with a two-phase lookup, because every transaction touches two accounts. Redis holds 7 days of events per account in memory.
+- Only the LightGBM model is served online. The GNN needs neighbour sampling at request time and is not wired into the stream yet.
+- Redpanda here is the single-node dev container; the compose file is a demo, not a production deployment (no auth, replication or persistence tuning).
+- Latency was measured at 2,000 txn/s once, before the Lua rewrite; the p95/p99 tail of the worker path is not characterised yet.
+- The API handles concurrent requests in arrival order, so concurrent scoring is not strictly stream-ordered; use the Kafka path when exact point-in-time parity matters.
 - Only HI-Small so far; LI-Small and the Medium/Large sets are not run.
 
 ## Roadmap
 1. ✅ Loader, simulator, point-in-time features, B0/B1/B2
 2. ✅ Causal temporal GNN, out-of-fold stacking, hybrid
-3. 🟡 Real-time scoring: ✅ online engine + parity tests + latency benchmark; ⬜ Redpanda stream, Redis/Feast state, FastAPI service, Docker Compose
+3. ✅ Real-time scoring: online engine + parity tests, Redpanda stream, Redis state, FastAPI service, Docker Compose, Prometheus metrics
 4. ⬜ Ring detection (communities + temporal cycle mining), SHAP / subgraph explanations, investigator console
 5. ⬜ Multi-seed confidence intervals, LI-Small, realistic simulator, drift experiments, monitoring (Prometheus/Grafana)
 6. ⬜ Demo, write-up
