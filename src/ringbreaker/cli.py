@@ -25,6 +25,19 @@ def main(argv: list[str] | None = None) -> None:
     base.add_argument("--out", default="reports")
     base.add_argument("--cache", default="data/processed")
 
+    gnn = sub.add_parser("gnn", help="train the causal temporal GNN and the hybrid GNN->LightGBM model")
+    gnn.add_argument("--raw", required=True)
+    gnn.add_argument("--out", default="reports")
+    gnn.add_argument("--cache", default="data/processed", help="where `baselines` cached the features")
+    gnn.add_argument("--epochs", type=int, default=8)
+    gnn.add_argument("--no-hybrid", action="store_true")
+
+    bench = sub.add_parser("serve-bench", help="replay transactions through the real-time scorer, report latency")
+    bench.add_argument("--raw", required=True)
+    bench.add_argument("--models", default="reports")
+    bench.add_argument("--name", default="B2_lgbm_graph")
+    bench.add_argument("--limit", type=int, default=200_000)
+
     args = parser.parse_args(argv)
     if args.cmd == "simulate":
         t0 = time.perf_counter()
@@ -37,6 +50,20 @@ def main(argv: list[str] | None = None) -> None:
         from .baselines import to_markdown
 
         print(to_markdown(report))
+    elif args.cmd == "serve-bench":
+        import json
+
+        from .scorer import benchmark
+
+        print(json.dumps(benchmark(args.raw, args.models, args.name, args.limit), indent=2))
+    elif args.cmd == "gnn":
+        from .gnn import TrainConfig
+        from .gnn_run import run_gnn
+
+        report = run_gnn(args.raw, args.out, args.cache, TrainConfig(epochs=args.epochs), hybrid=not args.no_hybrid)
+        for name, r in report["results"].items():
+            print(f"{name}: PR-AUC {r['pr_auc']:.3f}  minority F1 {r['f1']:.3f}  "
+                  f"precision {r['precision']:.3f}  recall {r['recall']:.3f}")
 
 
 if __name__ == "__main__":
