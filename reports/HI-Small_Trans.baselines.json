@@ -1,0 +1,168 @@
+{
+  "dataset": "HI-Small_Trans.csv",
+  "rows": {
+    "train": 3046861,
+    "val": 1015602,
+    "test": 1015882
+  },
+  "laundering_rate": {
+    "train": 0.0007538906435180338,
+    "val": 0.001065377972867324,
+    "test": 0.0017698905975300282
+  },
+  "rule_thresholds": {
+    "amount_p99": 3795481.222049895,
+    "amount_p90": 50070.89,
+    "src_out_cnt_24h_p99": 20839.0,
+    "dst_in_uniq_24h_p99": 5.0
+  },
+  "results": {
+    "B0_rules": {
+      "pr_auc": 0.00582711232174654,
+      "roc_auc": 0.7695134514705126,
+      "f1": 0.01792146705962907,
+      "precision": 0.009467492844336805,
+      "recall": 0.16740823136818686,
+      "precision_at_k": 0.01167964404894327,
+      "alerts": 31793,
+      "positives": 1798,
+      "n": 1015882,
+      "threshold": 1.0000000971841025
+    },
+    "B1_lgbm_velocity": {
+      "pr_auc": 0.49561988877492297,
+      "roc_auc": 0.9834733577258954,
+      "f1": 0.5013642564802183,
+      "precision": 0.6481481481481481,
+      "recall": 0.40878754171301446,
+      "precision_at_k": 0.4866518353726363,
+      "alerts": 1134,
+      "positives": 1798,
+      "n": 1015882,
+      "threshold": 0.13665752546582527,
+      "best_iteration": 250,
+      "n_features": 24,
+      "top_features": [
+        [
+          "fmt",
+          0.1733
+        ],
+        [
+          "log_amount",
+          0.1075
+        ],
+        [
+          "src_out_cnt_1h",
+          0.0678
+        ],
+        [
+          "src_out_cnt_7d",
+          0.0553
+        ],
+        [
+          "amount_vs_src_avg_out_7d",
+          0.0524
+        ],
+        [
+          "src_out_sum_7d",
+          0.0507
+        ],
+        [
+          "dst_in_cnt_7d",
+          0.0497
+        ],
+        [
+          "weekday",
+          0.0478
+        ],
+        [
+          "dst_in_cnt_1h",
+          0.0474
+        ],
+        [
+          "dst_in_sum_24h",
+          0.0441
+        ],
+        [
+          "dst_in_sum_7d",
+          0.0388
+        ],
+        [
+          "dst_in_sum_1h",
+          0.0374
+        ]
+      ]
+    },
+    "B2_lgbm_graph": {
+      "pr_auc": 0.6740632793471852,
+      "roc_auc": 0.9859375785036428,
+      "f1": 0.6809364548494983,
+      "precision": 0.8540268456375839,
+      "recall": 0.5661846496106785,
+      "precision_at_k": 0.6484983314794216,
+      "alerts": 1192,
+      "positives": 1798,
+      "n": 1015882,
+      "threshold": 0.20003235184118773,
+      "best_iteration": 811,
+      "n_features": 48,
+      "top_features": [
+        [
+          "src_passthrough_1h",
+          0.1948
+        ],
+        [
+          "dst_age_h",
+          0.1117
+        ],
+        [
+          "dst_in_sum_1h",
+          0.0783
+        ],
+        [
+          "pair_prior_cnt",
+          0.0743
+        ],
+        [
+          "log_amount",
+          0.0378
+        ],
+        [
+          "fmt",
+          0.0335
+        ],
+        [
+          "src_age_h",
+          0.0289
+        ],
+        [
+          "src_in_cnt_7d",
+          0.0276
+        ],
+        [
+          "dst_out_sum_7d",
+          0.0258
+        ],
+        [
+          "dst_in_sum_7d",
+          0.0257
+        ],
+        [
+          "amount_vs_src_in_24h",
+          0.0252
+        ],
+        [
+          "amount_vs_src_avg_out_7d",
+          0.0224
+        ]
+      ]
+    }
+  },
+  "timings": {
+    "features_s": 0.2139063670001633,
+    "B1_lgbm_velocity_train_s": 36.39537899500283,
+    "B1_lgbm_velocity_predict_us_per_txn": 1.5326664829168148,
+    "B2_lgbm_graph_train_s": 116.53917172599904,
+    "B2_lgbm_graph_predict_us_per_txn": 7.850347914423868
+  }
+}
