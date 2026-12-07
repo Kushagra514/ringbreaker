@@ -26,7 +26,7 @@ def test_loader_roundtrip(txns):
     assert txns["txn_id"].to_list() == list(range(len(txns)))
     assert txns["ts"].is_sorted()
     assert txns["label"].sum() > 0
-    assert txns["src"].str.contains("_").all()  # account keys are bank-qualified
+    assert txns["src"].dtype == pl.Int64 and txns["src"].min() == 0
 
 
 def test_every_transaction_gets_all_features(txns, feats):
