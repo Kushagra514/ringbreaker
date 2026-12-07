@@ -109,14 +109,15 @@ def account_window_features(txns: pl.DataFrame) -> pl.DataFrame:
     for name, window in WINDOWS.items():
         for role in ROLES:
             sums = _window_sums(ev, role, window)
-            cols[f"{role}_cnt_{name}"] = sums["cnt"]
-            cols[f"{role}_sum_{name}"] = sums["sum"]
+            # downcast as we go: 16 window columns x 2 events per transaction add up fast
+            cols[f"{role}_cnt_{name}"] = sums["cnt"].cast(pl.Int32)
+            cols[f"{role}_sum_{name}"] = sums["sum"].cast(pl.Float32)
             if name in UNIQ_WINDOWS:
-                cols[f"{role}_uniq_{name}"] = _window_distinct(ev, role, window)
+                cols[f"{role}_uniq_{name}"] = _window_distinct(ev, role, window).cast(pl.Int32)
     feats = ev.select("txn_id", "account", "is_in", "ts").with_columns(**cols)
     first_seen = ev.group_by("account").agg(pl.col("ts").min().alias("first_seen"))
     feats = feats.join(first_seen, on="account", how="left").with_columns(
-        age_h=(pl.col("ts") - pl.col("first_seen")).dt.total_minutes() / 60.0
+        age_h=((pl.col("ts") - pl.col("first_seen")).dt.total_minutes() / 60.0).cast(pl.Float32)
     )
     return feats.drop("first_seen", "ts", "account")
 
@@ -125,7 +126,7 @@ def _pair_features(txns: pl.DataFrame) -> pl.DataFrame:
     ordered = txns.select("txn_id", "ts", "src", "dst").sort("ts", "txn_id")
     # how many earlier payments went src -> dst (ties at the same minute are excluded)
     pair_cnt = ordered.with_columns(
-        pair_prior_cnt=(pl.col("ts").rank("min").over("src", "dst") - 1).cast(pl.Int64)
+        pair_prior_cnt=(pl.col("ts").rank("min").over("src", "dst") - 1).cast(pl.Int32)
     ).select("txn_id", "pair_prior_cnt")
     # most recent earlier payment in the reverse direction (dst -> src): a 2-cycle signal
     reverse = ordered.select(
@@ -137,7 +138,7 @@ def _pair_features(txns: pl.DataFrame) -> pl.DataFrame:
                    allow_exact_matches=False, check_sortedness=False)
         .with_columns(
             has_reverse=pl.col("rev_ts").is_not_null().cast(pl.Int8),
-            hours_since_reverse=(pl.col("ts") - pl.col("rev_ts")).dt.total_minutes() / 60.0,
+            hours_since_reverse=((pl.col("ts") - pl.col("rev_ts")).dt.total_minutes() / 60.0).cast(pl.Float32),
         )
         .select("txn_id", "has_reverse", "hours_since_reverse")
     )
@@ -146,6 +147,7 @@ def _pair_features(txns: pl.DataFrame) -> pl.DataFrame:
 
 def build_features(txns: pl.DataFrame) -> pl.DataFrame:
     """Return one row per transaction: ids, label, and all feature columns."""
+    pair = _pair_features(txns)
     acc = account_window_features(txns)
     src_f = acc.filter(pl.col("is_in") == 0).drop("is_in")
     dst_f = acc.filter(pl.col("is_in") == 1).drop("is_in")
@@ -160,8 +162,9 @@ def build_features(txns: pl.DataFrame) -> pl.DataFrame:
         same_bank=(pl.col("src_bank") == pl.col("dst_bank")).cast(pl.Int8),
         cross_ccy=(pl.col("pay_ccy") != pl.col("recv_ccy")).cast(pl.Int8),
         fmt=pl.col("fmt").cast(pl.Categorical),
-    )
-    df = base.join(src_f, on="txn_id").join(dst_f, on="txn_id").join(_pair_features(txns), on="txn_id")
+    ).drop("src_bank", "dst_bank", "pay_ccy", "recv_ccy")
+    df = base.join(src_f, on="txn_id").join(dst_f, on="txn_id").join(pair, on="txn_id")
+    del acc, src_f, dst_f, pair
     eps = 1.0
     df = df.with_columns(
         # Mule signal: money leaving the payer relative to what just came in.
@@ -169,7 +172,10 @@ def build_features(txns: pl.DataFrame) -> pl.DataFrame:
         src_passthrough_1h=(pl.col("src_out_sum_1h") + pl.col("amount")) / (pl.col("src_in_sum_1h") + eps),
         amount_vs_src_in_24h=pl.col("amount") / (pl.col("src_in_sum_24h") + eps),
         amount_vs_src_avg_out_7d=pl.col("amount")
-        / (pl.col("src_out_sum_7d") / pl.col("src_out_cnt_7d").cast(pl.Float64).clip(lower_bound=1) + eps),
+        / (pl.col("src_out_sum_7d") / pl.col("src_out_cnt_7d").cast(pl.Float32).clip(lower_bound=1) + eps),
+    ).with_columns(
+        pl.col("src_passthrough_24h", "src_passthrough_1h", "amount_vs_src_in_24h", "amount_vs_src_avg_out_7d",
+               "log_amount").cast(pl.Float32)
     ).sort("txn_id")
     return df
 

@@ -9,7 +9,7 @@ Canonical columns produced by :func:`load_transactions`:
 
     txn_id      int64     row order after a stable sort by time (the event order of the stream)
     ts          datetime  transaction time (minute resolution in AMLworld)
-    src, dst    str       account keys "<bank>_<account>" (account numbers are only unique per bank)
+    src, dst    int64     dense account ids; an account is "<bank>_<account>" (numbers repeat across banks)
     amount      float64   amount paid, converted to the reference currency (see below)
     amount_raw  float64   amount paid in the payment currency
     pay_ccy, recv_ccy     str
@@ -110,7 +110,21 @@ def load_transactions(path: str | Path) -> pl.DataFrame:
         .with_row_index("txn_id")
         .with_columns(pl.col("txn_id").cast(pl.Int64))
     )
-    return df
+    return encode_accounts(df)
+
+
+def encode_accounts(df: pl.DataFrame) -> pl.DataFrame:
+    """Replace "<bank>_<account>" string keys with dense Int64 ids (order of first appearance).
+
+    Integer keys make every join and group-by in feature building several times cheaper in
+    memory.
+    """
+    keys = pl.concat([df["src"], df["dst"]]).unique(maintain_order=True)
+    mapping = pl.DataFrame({"key": keys, "id": pl.int_range(0, len(keys), eager=True, dtype=pl.Int64)})
+    return df.with_columns(
+        src=pl.col("src").replace_strict(mapping["key"], mapping["id"], return_dtype=pl.Int64),
+        dst=pl.col("dst").replace_strict(mapping["key"], mapping["id"], return_dtype=pl.Int64),
+    )
 
 
 @dataclass(frozen=True)

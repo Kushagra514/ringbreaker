@@ -33,13 +33,18 @@ LGB_PARAMS = {
 }
 
 
-def _to_pandas(df: pl.DataFrame, cols: list[str]):
-    return df.select(cols).to_pandas()  # keeps `fmt` as a pandas category for LightGBM
+def _matrix(df: pl.DataFrame, cols: list[str]) -> np.ndarray:
+    """float32 feature matrix; the categorical `fmt` becomes its integer code (a categorical in LightGBM)."""
+    return df.select(
+        [pl.col(c).to_physical().cast(pl.Float32) if c == "fmt" else pl.col(c).cast(pl.Float32) for c in cols]
+    ).to_numpy()
 
 
 def train_lgbm(train: pl.DataFrame, val: pl.DataFrame, cols: list[str]) -> lgb.Booster:
-    dtrain = lgb.Dataset(_to_pandas(train, cols), label=train["label"].to_numpy(), categorical_feature=["fmt"])
-    dval = lgb.Dataset(_to_pandas(val, cols), label=val["label"].to_numpy(), reference=dtrain)
+    cat = [cols.index("fmt")] if "fmt" in cols else []
+    dtrain = lgb.Dataset(_matrix(train, cols), label=train["label"].to_numpy(), feature_name=cols,
+                         categorical_feature=cat)
+    dval = lgb.Dataset(_matrix(val, cols), label=val["label"].to_numpy(), reference=dtrain)
     return lgb.train(
         LGB_PARAMS, dtrain, num_boost_round=2000, valid_sets=[dval],
         callbacks=[lgb.early_stopping(100, verbose=False)],
@@ -84,9 +89,9 @@ def run_baselines(raw_csv: str | Path, out_dir: str | Path, cache_dir: str | Pat
         t0 = time.perf_counter()
         model = train_lgbm(train, val, cols)
         timings[f"{name}_train_s"] = time.perf_counter() - t0
-        p_val = model.predict(_to_pandas(val, cols), num_iteration=model.best_iteration)
+        p_val = model.predict(_matrix(val, cols), num_iteration=model.best_iteration)
         t0 = time.perf_counter()
-        p_test = model.predict(_to_pandas(test, cols), num_iteration=model.best_iteration)
+        p_test = model.predict(_matrix(test, cols), num_iteration=model.best_iteration)
         timings[f"{name}_predict_us_per_txn"] = (time.perf_counter() - t0) / len(test) * 1e6
         res = evaluate(y_test, p_test, best_f1_threshold(y_val, p_val))
         res["best_iteration"] = model.best_iteration
