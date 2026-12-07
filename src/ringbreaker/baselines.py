@@ -33,18 +33,26 @@ LGB_PARAMS = {
 }
 
 
-def _matrix(df: pl.DataFrame, cols: list[str]) -> np.ndarray:
-    """float32 feature matrix; the categorical `fmt` becomes its integer code (a categorical in LightGBM)."""
+def fmt_vocab(train: pl.DataFrame) -> list[str]:
+    """Explicit, persisted code for the payment format. Never use polars' internal category ids
+    as model inputs: they depend on process history and would silently change at serving time."""
+    return sorted(train["fmt"].cast(pl.Utf8).unique().to_list())
+
+
+def _matrix(df: pl.DataFrame, cols: list[str], vocab: list[str]) -> np.ndarray:
+    """float32 feature matrix; `fmt` becomes its index in `vocab` (unseen formats -> len(vocab))."""
+    codes = {v: float(i) for i, v in enumerate(vocab)}
     return df.select(
-        [pl.col(c).to_physical().cast(pl.Float32) if c == "fmt" else pl.col(c).cast(pl.Float32) for c in cols]
+        [pl.col(c).cast(pl.Utf8).replace_strict(codes, default=float(len(vocab)), return_dtype=pl.Float32)
+         if c == "fmt" else pl.col(c).cast(pl.Float32) for c in cols]
     ).to_numpy()
 
 
-def train_lgbm(train: pl.DataFrame, val: pl.DataFrame, cols: list[str]) -> lgb.Booster:
+def train_lgbm(train: pl.DataFrame, val: pl.DataFrame, cols: list[str], vocab: list[str]) -> lgb.Booster:
     cat = [cols.index("fmt")] if "fmt" in cols else []
-    dtrain = lgb.Dataset(_matrix(train, cols), label=train["label"].to_numpy(), feature_name=cols,
+    dtrain = lgb.Dataset(_matrix(train, cols, vocab), label=train["label"].to_numpy(), feature_name=cols,
                          categorical_feature=cat)
-    dval = lgb.Dataset(_matrix(val, cols), label=val["label"].to_numpy(), reference=dtrain)
+    dval = lgb.Dataset(_matrix(val, cols, vocab), label=val["label"].to_numpy(), reference=dtrain)
     return lgb.train(
         LGB_PARAMS, dtrain, num_boost_round=2000, valid_sets=[dval],
         callbacks=[lgb.early_stopping(100, verbose=False)],
@@ -85,20 +93,25 @@ def run_baselines(raw_csv: str | Path, out_dir: str | Path, cache_dir: str | Pat
     s_val, s_test = rule_score(val, thresholds), rule_score(test, thresholds)
     results["B0_rules"] = evaluate(y_test, s_test, best_f1_threshold(y_val, s_val))
 
+    vocab = fmt_vocab(train)
     for name, cols in (("B1_lgbm_velocity", B1_FEATURES), ("B2_lgbm_graph", B2_FEATURES)):
         t0 = time.perf_counter()
-        model = train_lgbm(train, val, cols)
+        model = train_lgbm(train, val, cols, vocab)
         timings[f"{name}_train_s"] = time.perf_counter() - t0
-        p_val = model.predict(_matrix(val, cols), num_iteration=model.best_iteration)
+        p_val = model.predict(_matrix(val, cols, vocab), num_iteration=model.best_iteration)
         t0 = time.perf_counter()
-        p_test = model.predict(_matrix(test, cols), num_iteration=model.best_iteration)
+        p_test = model.predict(_matrix(test, cols, vocab), num_iteration=model.best_iteration)
         timings[f"{name}_predict_us_per_txn"] = (time.perf_counter() - t0) / len(test) * 1e6
-        res = evaluate(y_test, p_test, best_f1_threshold(y_val, p_val))
+        threshold = best_f1_threshold(y_val, p_val)
+        res = evaluate(y_test, p_test, threshold)
         res["best_iteration"] = model.best_iteration
         res["n_features"] = len(cols)
         res["top_features"] = _top_importance(model)
         results[name] = res
         model.save_model(str(out_dir / f"{name}.txt"), num_iteration=model.best_iteration)
+        # everything a server needs to reproduce inputs and decisions
+        (out_dir / f"{name}.meta.json").write_text(json.dumps(
+            {"features": cols, "fmt_vocab": vocab, "threshold": threshold, "dataset": raw_csv.name}, indent=2))
 
     report = {
         "dataset": raw_csv.name,

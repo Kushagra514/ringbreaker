@@ -56,6 +56,11 @@ def _account_events(txns: pl.DataFrame) -> pl.DataFrame:
 # ---------------------------------------------------------------------------------------------
 
 
+def to_cents(expr: pl.Expr) -> pl.Expr:
+    """Amount in hundredths as an exact int64 (the representation all window sums use)."""
+    return (expr * 100).round(0).cast(pl.Int64)
+
+
 def _prefix_before(points: pl.DataFrame, queries: pl.DataFrame, value_cols: list[str]) -> pl.DataFrame:
     """For each query (eid, account, q), the sum of each value column over points of the same
     account with x < q. `points` has columns account, x, *value_cols."""
@@ -73,12 +78,15 @@ def _prefix_before(points: pl.DataFrame, queries: pl.DataFrame, value_cols: list
 
 
 def _window_sums(ev: pl.DataFrame, role: str, window: timedelta) -> pl.DataFrame:
+    # Sums are accumulated as exact integers in hundredths (paise/cents): float prefix sums
+    # S(<t) - S(<t-W) lose precision as totals grow, and the online engine's running totals
+    # drift differently, so float sums can never match exactly. Integers always do.
     pts = ev.filter(pl.col("is_in") == ROLES[role]).select(
-        "account", pl.col("ts").alias("x"), pl.lit(1, pl.Int64).alias("cnt"), pl.col("amount").alias("sum")
+        "account", pl.col("ts").alias("x"), pl.lit(1, pl.Int64).alias("cnt"), to_cents(pl.col("amount")).alias("sum")
     )
     now = _prefix_before(pts, ev.select("eid", "account", pl.col("ts").alias("q")), ["cnt", "sum"])
     then = _prefix_before(pts, ev.select("eid", "account", (pl.col("ts") - window).alias("q")), ["cnt", "sum"])
-    return pl.DataFrame({"cnt": now["cnt"] - then["cnt"], "sum": now["sum"] - then["sum"]})
+    return pl.DataFrame({"cnt": now["cnt"] - then["cnt"], "sum": (now["sum"] - then["sum"]) / 100.0})
 
 
 def _window_distinct(ev: pl.DataFrame, role: str, window: timedelta) -> pl.Series:
@@ -111,7 +119,8 @@ def account_window_features(txns: pl.DataFrame) -> pl.DataFrame:
             sums = _window_sums(ev, role, window)
             # downcast as we go: 16 window columns x 2 events per transaction add up fast
             cols[f"{role}_cnt_{name}"] = sums["cnt"].cast(pl.Int32)
-            cols[f"{role}_sum_{name}"] = sums["sum"].cast(pl.Float32)
+            # sums stay float64 until derived ratios are computed (see build_features)
+            cols[f"{role}_sum_{name}"] = sums["sum"]
             if name in UNIQ_WINDOWS:
                 cols[f"{role}_uniq_{name}"] = _window_distinct(ev, role, window).cast(pl.Int32)
     feats = ev.select("txn_id", "account", "is_in", "ts").with_columns(**cols)
@@ -172,10 +181,12 @@ def build_features(txns: pl.DataFrame) -> pl.DataFrame:
         src_passthrough_1h=(pl.col("src_out_sum_1h") + pl.col("amount")) / (pl.col("src_in_sum_1h") + eps),
         amount_vs_src_in_24h=pl.col("amount") / (pl.col("src_in_sum_24h") + eps),
         amount_vs_src_avg_out_7d=pl.col("amount")
-        / (pl.col("src_out_sum_7d") / pl.col("src_out_cnt_7d").cast(pl.Float32).clip(lower_bound=1) + eps),
+        / (pl.col("src_out_sum_7d") / pl.col("src_out_cnt_7d").cast(pl.Float64).clip(lower_bound=1) + eps),
     ).with_columns(
-        pl.col("src_passthrough_24h", "src_passthrough_1h", "amount_vs_src_in_24h", "amount_vs_src_avg_out_7d",
-               "log_amount").cast(pl.Float32)
+        # Downcast only now: computing ratios from already-rounded float32 sums gives different
+        # values than the online engine (full precision, then one cast), which flips tree splits.
+        # tests/test_scorer.py caught exactly that skew.
+        pl.col(pl.Float64).exclude("amount", "amount_raw").cast(pl.Float32)
     ).sort("txn_id")
     return df
 
