@@ -77,6 +77,36 @@ class _AccountRole:
             w.add(ts, cents, cpty)
 
 
+def derive_features(txn: dict, windows: dict[str, float], first_src: datetime, first_dst: datetime,
+                    pair_prior_cnt: int, last_reverse_ts: datetime | None) -> dict[str, float]:
+    """Everything that is not a raw window aggregate, as one pure function.
+
+    Shared by every engine (in-memory, Redis), so the derived features (ratios, ages, reverse-edge
+    signals, transaction-level fields) cannot drift apart between them. `windows` holds the
+    already-aggregated src_/dst_ window columns; the rest is arithmetic on the transaction.
+    """
+    ts, amount = txn["ts"], txn["amount"]
+    f = dict(windows)
+    f["src_age_h"] = (ts - first_src).total_seconds() / 3600.0
+    f["dst_age_h"] = (ts - first_dst).total_seconds() / 3600.0
+    f["pair_prior_cnt"] = pair_prior_cnt
+    f["has_reverse"] = int(last_reverse_ts is not None)
+    f["hours_since_reverse"] = (ts - last_reverse_ts).total_seconds() / 3600.0 if last_reverse_ts is not None else None
+    eps = 1.0
+    f["log_amount"] = math.log1p(amount)
+    f["src_passthrough_24h"] = (f["src_out_sum_24h"] + amount) / (f["src_in_sum_24h"] + eps)
+    f["src_passthrough_1h"] = (f["src_out_sum_1h"] + amount) / (f["src_in_sum_1h"] + eps)
+    f["amount_vs_src_in_24h"] = amount / (f["src_in_sum_24h"] + eps)
+    f["amount_vs_src_avg_out_7d"] = amount / (f["src_out_sum_7d"] / max(f["src_out_cnt_7d"], 1) + eps)
+    f["is_round_100"] = int(txn["amount_raw"] % 100 == 0)
+    f["hour"] = ts.hour
+    f["weekday"] = ts.isoweekday()
+    f["same_bank"] = int(txn["src_bank"] == txn["dst_bank"])
+    f["cross_ccy"] = int(txn["pay_ccy"] != txn["recv_ccy"])
+    f["fmt"] = txn["fmt"]
+    return f
+
+
 class OnlineFeatureEngine:
     """Feed transactions in time order with `process(batch)`; each batch = one timestamp."""
 
@@ -91,30 +121,13 @@ class OnlineFeatureEngine:
     # ------------------------------------------------------------------ public API
     def score_features(self, txn: dict) -> dict[str, float]:
         """Features for one transaction against the state *before* its timestamp."""
-        ts, src, dst, amount = txn["ts"], txn["src"], txn["dst"], txn["amount"]
-        f: dict[str, float] = {}
+        ts, src, dst = txn["ts"], txn["src"], txn["dst"]
+        windows: dict[str, float] = {}
         for role, acct, prefix in (("out", src, "src"), ("in", src, "src"), ("out", dst, "dst"), ("in", dst, "dst")):
             for k, v in self.state[(acct, role)].snapshot(ts, role).items():
-                f[f"{prefix}_{k}"] = v
-        f["src_age_h"] = (ts - self.first_seen.get(src, ts)).total_seconds() / 3600.0
-        f["dst_age_h"] = (ts - self.first_seen.get(dst, ts)).total_seconds() / 3600.0
-        f["pair_prior_cnt"] = self.pair_count[(src, dst)]
-        rev = self.last_pair_ts.get((dst, src))
-        f["has_reverse"] = int(rev is not None)
-        f["hours_since_reverse"] = (ts - rev).total_seconds() / 3600.0 if rev is not None else None
-        eps = 1.0
-        f["log_amount"] = math.log1p(amount)
-        f["src_passthrough_24h"] = (f["src_out_sum_24h"] + amount) / (f["src_in_sum_24h"] + eps)
-        f["src_passthrough_1h"] = (f["src_out_sum_1h"] + amount) / (f["src_in_sum_1h"] + eps)
-        f["amount_vs_src_in_24h"] = amount / (f["src_in_sum_24h"] + eps)
-        f["amount_vs_src_avg_out_7d"] = amount / (f["src_out_sum_7d"] / max(f["src_out_cnt_7d"], 1) + eps)
-        f["is_round_100"] = int(txn["amount_raw"] % 100 == 0)
-        f["hour"] = ts.hour
-        f["weekday"] = ts.isoweekday()
-        f["same_bank"] = int(txn["src_bank"] == txn["dst_bank"])
-        f["cross_ccy"] = int(txn["pay_ccy"] != txn["recv_ccy"])
-        f["fmt"] = txn["fmt"]
-        return f
+                windows[f"{prefix}_{k}"] = v
+        return derive_features(txn, windows, self.first_seen.get(src, ts), self.first_seen.get(dst, ts),
+                               self.pair_count[(src, dst)], self.last_pair_ts.get((dst, src)))
 
     def process(self, batch: list[dict]) -> list[dict[str, float]]:
         """Score every transaction of one timestamp, then commit them to state."""

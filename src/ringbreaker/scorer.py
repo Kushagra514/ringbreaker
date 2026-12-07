@@ -1,4 +1,4 @@
-"""Real-time scorer: online features -> LightGBM -> calibrated-threshold decision.
+"""Real-time scorer: online features -> LightGBM -> alert decision (validation-F1-optimal threshold).
 
 This is the hot path a payment switch would call per transaction. `benchmark` replays a
 transaction stream through it and reports per-transaction latency percentiles, which is the
@@ -7,42 +7,27 @@ number that matters for UPI-style instant payments (the decision budget is tens 
 
 from __future__ import annotations
 
-import json
 import time
 from pathlib import Path
 
-import lightgbm as lgb
 import numpy as np
 
 from .data import load_transactions
+from .model import ModelBundle
 from .online import OnlineFeatureEngine
 
 
 class Scorer:
-    def __init__(self, model_dir: str | Path, name: str = "B2_lgbm_graph"):
-        model_dir = Path(model_dir)
-        self.booster = lgb.Booster(model_file=str(model_dir / f"{name}.txt"))
-        meta = json.loads((model_dir / f"{name}.meta.json").read_text())
-        self.features: list[str] = meta["features"]
-        self.fmt_codes = {v: float(i) for i, v in enumerate(meta["fmt_vocab"])}
-        self.unknown_fmt = float(len(meta["fmt_vocab"]))
-        self.threshold: float = meta["threshold"]
-        self.engine = OnlineFeatureEngine()
+    """In-process scorer (in-memory state). The Redis-backed path is in `service.py`/`worker.py`."""
 
-    def _vector(self, f: dict) -> np.ndarray:
-        row = np.empty(len(self.features), dtype=np.float32)
-        for i, name in enumerate(self.features):
-            v = f[name]
-            if name == "fmt":
-                v = self.fmt_codes.get(v, self.unknown_fmt)
-            row[i] = np.nan if v is None else v
-        return row
+    def __init__(self, model_dir: str | Path, name: str = "B2_lgbm_graph"):
+        self.model = ModelBundle(model_dir, name)
+        self.threshold = self.model.threshold
+        self.engine = OnlineFeatureEngine()
 
     def score_batch(self, batch: list[dict]) -> list[dict]:
         """Score all transactions sharing one timestamp (then they enter the state)."""
-        feats = self.engine.process(batch)
-        x = np.stack([self._vector(f) for f in feats])
-        p = self.booster.predict(x)
+        p = self.model.predict(self.engine.process(batch))
         return [{"txn_id": t.get("txn_id"), "score": float(s), "alert": bool(s >= self.threshold)}
                 for t, s in zip(batch, p)]
 
