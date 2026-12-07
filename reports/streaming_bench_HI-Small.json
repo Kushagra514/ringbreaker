@@ -1,0 +1,14 @@
+{
+  "setup": "docker compose on a 12-core laptop: Redpanda dev-container (1 partition/topic), Redis 7, one worker process, one uvicorn process; B2 LightGBM; first transactions of HI-Small",
+  "worker": {
+    "parity_100k": "scores read back from the Kafka 'scores' topic equal offline batch scores exactly (max abs diff 0.0, 100,000 txns)",
+    "sustained_throughput_txn_per_s": 10600,
+    "throughput_note": "200K txns replayed unthrottled, worker drained at ~10.6K txn/s (measured after replay finished, so a slight overestimate, >=10K). Was ~5.4K/s with ~15 Redis commands per txn; one Lua script per txn gave ~2x",
+    "e2e_latency_at_2000_tps": "mean 32.6 ms (produce -> score delivered), measured before the Lua change; not re-measured"
+  },
+  "api": {
+    "note": "single uvicorn process, each request = one Redis script call + one LightGBM predict",
+    "concurrency_1": {"throughput_rps": 667, "latency_ms": {"p50": 1.36, "p95": 2.08, "p99": 2.99}},
+    "concurrency_32": {"throughput_rps": 633, "latency_ms": {"p50": 33.07, "p95": 128.4, "p99": 195.68}, "note": "latency here is queueing: 32 in flight / ~630 rps; one Python process is the bottleneck, scale with more replicas"}
+  }
+}
