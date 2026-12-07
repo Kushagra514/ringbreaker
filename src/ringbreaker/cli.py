@@ -38,6 +38,19 @@ def main(argv: list[str] | None = None) -> None:
     bench.add_argument("--name", default="B2_lgbm_graph")
     bench.add_argument("--limit", type=int, default=200_000)
 
+    serve = sub.add_parser("serve", help="run the FastAPI scoring service")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+
+    sub.add_parser("worker", help="run the Kafka scoring worker (configured by environment variables)")
+
+    rep = sub.add_parser("replay", help="replay a CSV into Kafka")
+    rep.add_argument("--raw", required=True)
+    rep.add_argument("--brokers", default="127.0.0.1:19092")
+    rep.add_argument("--topic", default="txns")
+    rep.add_argument("--rate", type=float, default=0.0, help="transactions per second; 0 = unthrottled")
+    rep.add_argument("--limit", type=int, default=100_000)
+
     args = parser.parse_args(argv)
     if args.cmd == "simulate":
         t0 = time.perf_counter()
@@ -56,6 +69,20 @@ def main(argv: list[str] | None = None) -> None:
         from .scorer import benchmark
 
         print(json.dumps(benchmark(args.raw, args.models, args.name, args.limit), indent=2))
+    elif args.cmd == "serve":
+        import uvicorn
+
+        uvicorn.run("ringbreaker.service:app", host=args.host, port=args.port, log_level="warning")
+    elif args.cmd == "worker":
+        from .worker import main as run_worker
+
+        run_worker()
+    elif args.cmd == "replay":
+        import json
+
+        from .replay import replay
+
+        print(json.dumps(replay(args.raw, args.brokers, args.topic, args.rate, args.limit)))
     elif args.cmd == "gnn":
         from .gnn import TrainConfig
         from .gnn_run import run_gnn
