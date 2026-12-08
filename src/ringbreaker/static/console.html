@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>RingBreaker console</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0f1318;--panel:#171c23;--line:#262d37;--tx:#d8dee6;--mu:#8793a1;--ac:#4aa3ff;--hi:#ff6b57;--ok:#39c08f;--wr:#f0b73f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.45 system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:330px 1fr 380px;grid-template-rows:auto 1fr}
+header{grid-column:1/4;padding:10px 16px;border-bottom:1px solid var(--line);display:flex;gap:18px;align-items:baseline}
+header h1{font-size:15px;margin:0}header span{color:var(--mu)}
+section{overflow:auto;border-right:1px solid var(--line);min-height:0}
+#queue .tools{padding:8px;display:flex;gap:6px;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line)}
+select{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:4px;padding:3px}
+.item{padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}.item:hover{background:var(--panel)}.item.sel{background:#1d2631;border-left:3px solid var(--ac)}
+.item .t{display:flex;justify-content:space-between}.badge{font-size:11px;padding:1px 7px;border-radius:9px;background:#22304a;color:var(--ac)}
+.mu{color:var(--mu)}.bar{height:3px;background:var(--line);margin-top:5px}.bar i{display:block;height:3px;background:var(--hi)}
+#graph{display:flex;flex-direction:column}#graph svg{flex:1;width:100%;min-height:0;background:radial-gradient(circle at 50% 40%,#141a22,#0f1318)}
+#meta{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px 18px}
+#meta b{color:#fff}
+#detail{border-right:0;padding:0}#detail h3{margin:0;padding:10px 12px;font-size:12px;color:var(--mu);text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg)}
+.tx{padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}.tx:hover,.tx.sel{background:var(--panel)}
+.tx .r{display:flex;justify-content:space-between}.s{font-variant-numeric:tabular-nums;font-weight:600}
+.why{margin:4px 0 0;padding-left:0;list-style:none}.why li{display:flex;gap:6px;color:#b9c3cf;font-size:12px}.why li i{flex:none;margin-top:5px;height:6px;border-radius:3px;background:var(--hi)}
+.gt{font-size:10px;padding:0 5px;border-radius:3px;margin-left:5px}.gt.pos{background:#4a2420;color:var(--hi)}.gt.neg{background:#1f3a31;color:var(--ok)}
+.legend{padding:6px 14px;display:flex;gap:14px;border-top:1px solid var(--line);color:var(--mu);font-size:12px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+</style></head><body>
+<header><h1>RingBreaker · investigator console</h1><span id="hdr"></span></header>
+<section id="queue"><div class="tools">
+ <select id="shape"><option value="">all shapes</option></select>
+ <select id="sort"><option value="score">sort: risk</option><option value="amount">sort: amount</option><option value="size">sort: size</option><option value="time">sort: time</option></select>
+ <span class="mu" id="count" style="margin-left:auto;align-self:center"></span></div><div id="list"></div></section>
+<section id="graph"><div id="meta" class="mu">Select a ring from the queue.</div>
+ <svg id="svg"></svg>
+ <div class="legend"><span><i style="background:#4aa3ff"></i>source</span><span><i style="background:#f0b73f"></i>relay</span><span><i style="background:#39c08f"></i>sink</span><span>edge width ∝ amount · colour = model score</span></div></section>
+<section id="detail"><h3>Transactions, in time order</h3><div id="txs"></div></section>
+<script>
+const $=s=>document.querySelector(s), fmt=n=>n.toLocaleString(undefined,{maximumFractionDigits:0});
+let cur=null;
+async function j(u){const r=await fetch(u);return r.json()}
+async function init(){
+  const s=await j('/api/summary');
+  $('#hdr').textContent=`${s.dataset} · ${s.n_rings} rings · edge≥${s.params.edge_threshold.toFixed(2)}, link ≤${s.params.delta_h}h, ≥${s.params.min_edges} txns`;
+  Object.entries(s.shapes).forEach(([k,v])=>{const o=document.createElement('option');o.value=k;o.textContent=`${k} (${v})`;$('#shape').append(o)});
+  $('#shape').onchange=$('#sort').onchange=loadList; loadList();
+}
+async function loadList(){
+  const d=await j(`/api/rings?shape=${encodeURIComponent($('#shape').value)}&sort=${$('#sort').value}&limit=500`);
+  $('#count').textContent=`${d.total} rings`;
+  $('#list').innerHTML=d.rings.map(r=>`<div class="item ${cur===r.id?'sel':''}" data-id="${r.id}">
+   <div class="t"><b>Ring ${r.id}</b><span class="badge">${r.shape}</span></div>
+   <div class="mu">${r.n_edges} txns · ${r.n_accounts} accounts · ${fmt(r.total_amount)} · ${r.duration_h.toFixed(1)}h</div>
+   <div class="bar"><i style="width:${Math.min(100,r.top3_score*100)}%"></i></div></div>`).join('');
+  document.querySelectorAll('.item').forEach(e=>e.onclick=()=>open(+e.dataset.id));
+}
+function colour(s){const t=Math.min(1,s);return `hsl(${50-50*t},90%,${55-5*t}%)`}
+async function open(id){
+  cur=id; document.querySelectorAll('.item').forEach(e=>e.classList.toggle('sel',+e.dataset.id==id));
+  const r=await j('/api/rings/'+id);
+  $('#meta').innerHTML=`<span><b>Ring ${r.id}</b> · ${r.shape}</span><span>${r.n_edges} txns</span><span>${r.n_accounts} accounts</span>
+   <span>${fmt(r.total_amount)} moved</span><span>${r.duration_h.toFixed(1)}h span</span><span>risk <b>${r.top3_score.toFixed(2)}</b></span>
+   <span>longest chain ${r.longest_path}</span>${r.cycles.length?`<span>cycle: ${r.cycles[0].map(a=>'#'+a).join(' → ')} → #${r.cycles[0][0]}</span>`:''}`;
+  $('#txs').innerHTML=r.edges.map((e,i)=>`<div class="tx" data-i="${i}"><div class="r"><span>#${e.src} → #${e.dst}
+   <span class="gt ${e.label?'pos':'neg'}">${e.label?'laundering':'legit'}</span></span><span class="s" style="color:${colour(e.score)}">${e.score.toFixed(2)}</span></div>
+   <div class="mu">${e.ts.replace('T',' ').slice(0,16)} · ${fmt(e.amount)}</div>
+   <ul class="why">${e.reasons.map(x=>`<li><i style="width:${Math.min(40,x.contribution*10)}px"></i>${x.text}</li>`).join('')}</ul></div>`).join('');
+  document.querySelectorAll('.tx').forEach(e=>e.onclick=()=>hl(+e.dataset.i,r));
+  draw(r);
+}
+function hl(i,r){document.querySelectorAll('.tx').forEach(e=>e.classList.toggle('sel',+e.dataset.i===i));
+  document.querySelectorAll('#svg .edge').forEach(e=>e.style.opacity=(+e.dataset.i===i)?1:.25)}
+function draw(r){
+  const svg=$('#svg'),W=svg.clientWidth,H=svg.clientHeight;svg.innerHTML='';
+  const N=r.nodes.map((n,i)=>({...n,i,x:W/2+Math.cos(i*2.4)*Math.min(W,H)/4,y:H/2+Math.sin(i*2.4)*Math.min(W,H)/4,vx:0,vy:0}));
+  const idx=Object.fromEntries(N.map(n=>[n.id,n]));
+  const pair={};r.edges.forEach((e,i)=>{const k=e.src+'>'+e.dst;(pair[k]=pair[k]||[]).push(i)});
+  const L=Object.keys(pair).map(k=>{const [a,b]=k.split('>');return {a:idx[a],b:idx[b]}});
+  for(let it=0;it<300;it++){
+    for(const p of N)for(const q of N){if(p===q)continue;let dx=p.x-q.x,dy=p.y-q.y,d=Math.hypot(dx,dy)||1,f=2600/(d*d);p.vx+=dx/d*f;p.vy+=dy/d*f}
+    for(const l of L){let dx=l.b.x-l.a.x,dy=l.b.y-l.a.y,d=Math.hypot(dx,dy)||1,f=(d-90)*.04;l.a.vx+=dx/d*f;l.a.vy+=dy/d*f;l.b.vx-=dx/d*f;l.b.vy-=dy/d*f}
+    for(const p of N){p.vx+=(W/2-p.x)*.01;p.vy+=(H/2-p.y)*.01;p.x+=Math.max(-8,Math.min(8,p.vx))*.6;p.y+=Math.max(-8,Math.min(8,p.vy))*.6;p.vx*=.6;p.vy*=.6}
+  }
+  const xs=N.map(n=>n.x),ys=N.map(n=>n.y),mx=Math.min(...xs),Mx=Math.max(...xs),my=Math.min(...ys),My=Math.max(...ys),pad=50;
+  const sx=(W-2*pad)/Math.max(Mx-mx,1),sy=(H-2*pad)/Math.max(My-my,1),s=Math.min(sx,sy,2.5);
+  N.forEach(n=>{n.x=W/2+(n.x-(mx+Mx)/2)*s;n.y=H/2+(n.y-(my+My)/2)*s});
+  const maxA=Math.max(...r.edges.map(e=>e.amount)),ns='http://www.w3.org/2000/svg';
+  const mk=(t,a,p=svg)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);p.append(e);return e};
+  const defs=mk('defs',{});const m=mk('marker',{id:'ar',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto-start-reverse'},defs);mk('path',{d:'M0 0L10 5L0 10z',fill:'#8793a1'},m);
+  r.edges.forEach((e,i)=>{const a=idx[e.src],b=idx[e.dst],k=pair[e.src+'>'+e.dst],o=(k.indexOf(i)-(k.length-1)/2)*7;
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,nx=-dy/d*o,ny=dx/d*o,sh=14;
+    const ln=mk('line',{class:'edge','data-i':i,x1:a.x+dx/d*sh+nx,y1:a.y+dy/d*sh+ny,x2:b.x-dx/d*sh+nx,y2:b.y-dy/d*sh+ny,stroke:colour(e.score),'stroke-width':1+4*e.amount/maxA,'marker-end':'url(#ar)'});
+    ln.style.cursor='pointer';ln.onclick=()=>{hl(i,r);document.querySelector(`.tx[data-i="${i}"]`).scrollIntoView({block:'nearest'})};
+    mk('title',{},ln).textContent=`${e.ts} · ${fmt(e.amount)} · score ${e.score}`});
+  const col={source:'#4aa3ff',relay:'#f0b73f',sink:'#39c08f'};
+  N.forEach(n=>{const g=mk('g',{});mk('circle',{cx:n.x,cy:n.y,r:11,fill:col[n.role],stroke:'#0f1318','stroke-width':2},g);
+    const t=mk('text',{x:n.x,y:n.y-16,'text-anchor':'middle',fill:'#b9c3cf','font-size':10},g);t.textContent='#'+n.id;
+    mk('title',{},g).textContent=`account #${n.id} (${n.role}) sent ${fmt(n.sent)}, received ${fmt(n.received)}`});
+}
+init();
+</script></body></html>
