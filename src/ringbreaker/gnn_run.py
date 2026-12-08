@@ -117,7 +117,7 @@ HYBRID_VARIANTS = {
 }
 
 
-def hybrid_stage(raw_csv: Path, art: Path, cache_dir: Path, out_dir: Path) -> dict:
+def hybrid_stage(raw_csv: Path, art: Path, cache_dir: Path, out_dir: Path, seed: int | None = None) -> dict:
     """Stack GNN outputs onto the B2 features, in three variants.
 
     Lesson learned (M2a): embedding PCs are NOT comparable across the three GNNs (two OOF
@@ -161,6 +161,8 @@ def hybrid_stage(raw_csv: Path, art: Path, cache_dir: Path, out_dir: Path) -> di
     results = {}
     y_val, y_test = parts["val"]["label"].to_numpy(), parts["test"]["label"].to_numpy()
     results["M1_causal_temporal_gnn"] = evaluate(y_test, s_test, best_f1_threshold(y_val, s_val))
+    np.savez_compressed(out_dir / "M1_causal_temporal_gnn.pred.npz", p_val=s_val.astype(np.float32),
+                        p_test=s_test.astype(np.float32), threshold=best_f1_threshold(y_val, s_val))
     vocab = fmt_vocab(parts["train"])
 
     for name, (transform, use_pcs) in HYBRID_VARIANTS.items():
@@ -170,7 +172,7 @@ def hybrid_stage(raw_csv: Path, art: Path, cache_dir: Path, out_dir: Path) -> di
         dtrain = lgb.Dataset(_matrix(parts["train"], cols, vocab), label=parts["train"]["label"].to_numpy(),
                              feature_name=cols, categorical_feature=[cols.index("fmt")])
         dval = lgb.Dataset(_matrix(parts["val"], cols, vocab), label=y_val, reference=dtrain)
-        booster = lgb.train(LGB_PARAMS, dtrain, 2000, valid_sets=[dval],
+        booster = lgb.train({**LGB_PARAMS, **({} if seed is None else {"seed": seed})}, dtrain, 2000, valid_sets=[dval],
                             callbacks=[lgb.early_stopping(100, verbose=False)])
         p_val = booster.predict(_matrix(parts["val"], cols, vocab), num_iteration=booster.best_iteration)
         p_test = booster.predict(_matrix(parts["test"], cols, vocab), num_iteration=booster.best_iteration)
@@ -179,6 +181,8 @@ def hybrid_stage(raw_csv: Path, art: Path, cache_dir: Path, out_dir: Path) -> di
         res["best_iteration"] = booster.best_iteration
         res["top_features"] = _top_importance(booster)
         results[name] = res
+        np.savez_compressed(out_dir / f"{name}.pred.npz", p_val=p_val.astype(np.float32),
+                            p_test=p_test.astype(np.float32), threshold=threshold)  # for bootstrap CIs
         _log(f"{name}: test F1 {res['f1']:.4f}  PR-AUC {res['pr_auc']:.4f}")
         booster.save_model(str(out_dir / f"{name}.txt"), num_iteration=booster.best_iteration)
         (out_dir / f"{name}.meta.json").write_text(json.dumps(
@@ -198,7 +202,7 @@ def run_gnn(raw_csv: str | Path, out_dir: str | Path, cache_dir: str | Path, cfg
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
     if hybrid:
-        report["results"] = hybrid_stage(raw_csv, art, cache_dir, out_dir)
+        report["results"] = hybrid_stage(raw_csv, art, cache_dir, out_dir, cfg.seed)
     else:
         s_val, _ = _load_outputs(art / "main_val.npz")
         s_test, _ = _load_outputs(art / "main_test.npz")
@@ -206,6 +210,8 @@ def run_gnn(raw_csv: str | Path, out_dir: str | Path, cache_dir: str | Path, cfg
         lab = assign_split(lab, temporal_split(lab))
         y = {s: lab.filter(pl.col("split") == s)["label"].to_numpy() for s in ("val", "test")}
         report["results"] = {"M1_causal_temporal_gnn": evaluate(y["test"], s_test, best_f1_threshold(y["val"], s_val))}
+        np.savez_compressed(out_dir / "M1_causal_temporal_gnn.pred.npz", p_val=s_val.astype(np.float32),
+                            p_test=s_test.astype(np.float32), threshold=best_f1_threshold(y["val"], s_val))
     for f in ("main_info.json", "oof_0_info.json", "oof_1_info.json"):
         if (art / f).exists():
             report[f.removesuffix(".json")] = json.loads((art / f).read_text())

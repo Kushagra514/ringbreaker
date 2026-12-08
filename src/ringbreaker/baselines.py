@@ -48,13 +48,14 @@ def _matrix(df: pl.DataFrame, cols: list[str], vocab: list[str]) -> np.ndarray:
     ).to_numpy()
 
 
-def train_lgbm(train: pl.DataFrame, val: pl.DataFrame, cols: list[str], vocab: list[str]) -> lgb.Booster:
+def train_lgbm(train: pl.DataFrame, val: pl.DataFrame, cols: list[str], vocab: list[str],
+               seed: int | None = None) -> lgb.Booster:
     cat = [cols.index("fmt")] if "fmt" in cols else []
     dtrain = lgb.Dataset(_matrix(train, cols, vocab), label=train["label"].to_numpy(), feature_name=cols,
                          categorical_feature=cat)
     dval = lgb.Dataset(_matrix(val, cols, vocab), label=val["label"].to_numpy(), reference=dtrain)
     return lgb.train(
-        LGB_PARAMS, dtrain, num_boost_round=2000, valid_sets=[dval],
+        {**LGB_PARAMS, **({} if seed is None else {"seed": seed})}, dtrain, num_boost_round=2000, valid_sets=[dval],
         callbacks=[lgb.early_stopping(100, verbose=False)],
     )
 
