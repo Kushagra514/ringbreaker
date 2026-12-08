@@ -2,10 +2,10 @@
 
 Real-time mule-account and money-laundering-ring detection on payment graphs.
 
-**Status: milestones 1, 2 and 3 done** (features, baselines, causal GNN, hybrid, and a streaming
-service: Redpanda → worker → Redis → LightGBM, plus a FastAPI scoring endpoint, all in Docker
-Compose, with bit-exact parity against the offline pipeline). Ring mining, the investigator
-console and drift experiments are next (see roadmap).
+**Status: milestones 1 to 4 done** (features, baselines, causal GNN, hybrid; a streaming service
+with bit-exact parity against the offline pipeline; and ring mining with per-transaction
+explanations and an investigator console). Multi-seed confidence intervals, drift experiments and
+monitoring dashboards are next (see roadmap).
 
 ## Why
 UPI-linked fraud reached about 28 lakh cases in 2025, and regulators (RBI MuleHunter.AI, NPCI)
@@ -91,6 +91,55 @@ Design decisions worth defending:
 - **Shared code on both paths:** `derive_features` is the single function that turns window
   aggregates into model inputs for the in-memory engine, Redis worker and API.
 
+## Ring mining and investigator console
+A score says "this payment looks like laundering". An investigator needs the operation: who funded
+it, how it was split, where it ended. `ringbreaker rings` groups suspicious transactions into
+**rings**, describes their shape, explains each transaction, and writes case files that
+`ringbreaker console` serves as a small web UI.
+
+![console](docs/console.jpg)
+
+How it works (`rings.py`, `explain.py`, `ring_run.py`, `console.py`):
+- **Grouping:** two suspicious transactions are linked when they share an account and happen
+  within `delta` hours of each other; a ring is a linked group with at least one alert and at least
+  `min_edges` transactions. Plain connected components would fuse unrelated activity through any
+  busy account; the time gap prevents that. Weak neighbours (below the alert threshold but above an
+  edge threshold) are pulled in, because mule chains contain hops that look ordinary alone.
+  Parameters are tuned on validation by edge-level F1 and applied unchanged to test.
+- **Shape:** time-respecting cycle search (hard node budget per ring), longest time-ordered path,
+  and fan-in / fan-out degree give `cycle`, `scatter-gather`, `fan-in`, `fan-out`, `chain` or `small`. These are rules, not a learned classifier.
+- **Explanations:** LightGBM's exact TreeSHAP on the B2 model; the top positive contributions per
+  transaction are turned into sentences ("Sender has moved out 7,669x what it received in the last hour").
+- **Console:** ring queue sorted by risk, force-laid money-flow graph (edge width = amount, colour =
+  score), time-ordered transactions with reasons. Ground-truth labels are shown because this is research data.
+
+Results on the **test** split (`reports/rings_*.json`):
+
+| Dataset | Alerts | Rings to review | Edge F1: alerts → ring-flagged | Precision | Recall | Rings that are mostly laundering |
+|---|---:|---:|---:|---:|---:|---:|
+| IBM AMLworld HI-Small | 1,137 | 151 | 0.664 → **0.717** | 0.857 → 0.902 | 0.542 → 0.596 | 90% |
+| Simulator, 600 operations | 1,183 | 59 | 0.986 → 0.992 | 0.993 → 0.995 | 0.979 → 0.989 | 100% |
+
+On the simulator, where operations are known exactly (104 test operations), shape detection is
+right for all 17 chains and all 13 cycles, 13/15 scatter-gathers (the other 2 read as fan-in), and
+scam collections come out as `fan-in` in 10/14 rings.
+
+**Read these numbers carefully**
+- **On HI-Small, the gain is uncertain.** On *validation* the same rule moved F1 only 0.599 → 0.605;
+  on test it moved 0.664 → 0.717. One run, one split, no confidence interval, so I would claim
+  "no worse and 7x fewer items to review", not "+5 F1". Part of the gain comes from dropping lone
+  alerts, which are mostly false positives, and part from pulling in linked low-score hops.
+- **Most laundering transactions in HI-Small are not in a visible multi-transaction ring.** Linking
+  the true laundering labels the same way (checked on validation), 72% of "operations" are a single transaction. That caps
+  what ring mining can show there, and it also means rings *lose* some recall on lone laundering
+  transactions (operation-level coverage at 50%: 0.37 alerts vs 0.32 rings). The raw AMLworld patterns file would
+  give exact operations; I have not used it, so operations on HI-Small are a proxy.
+- **The simulator is easy** (B2 already reaches F1 0.986), so its ring numbers show the pipeline
+  works, not that real mule rings are this separable.
+- **Shared accounts merge operations.** The simulator's shared exchange sink fused several
+  operations into one 740-transaction ring; cycle search is skipped above 400 transactions.
+- **TreeSHAP explains the model, not the world.** A reason says what pushed the score up, not that it is causal.
+
 ## How it works
 | Piece | File |
 |---|---|
@@ -105,6 +154,8 @@ Design decisions worth defending:
 | Redis feature store (Lua), model bundle | `store.py`, `model.py` |
 | Kafka scoring worker, API, replay tool | `worker.py`, `service.py`, `replay.py` |
 | Compose stack, Dockerfile, reset + load-test scripts | `docker-compose.yml`, `Dockerfile`, `scripts/` |
+| Ring mining (temporal edge components, cycle search), shapes, evaluation | `rings.py`, `ring_run.py` |
+| TreeSHAP reasons, investigator console | `explain.py`, `console.py`, `static/console.html` |
 
 Design choices worth defending:
 - **Why a causal GNN, not the paper's transductive one:** a live system cannot see future transactions.
@@ -125,13 +176,17 @@ docker compose up -d --build
 .venv/bin/ringbreaker replay --raw data/raw/HI-Small_Trans.csv --limit 100000 --rate 2000
 curl -s localhost:9100/metrics | grep rb_worker_txns_total
 .venv/bin/python scripts/load_test_api.py --raw data/raw/HI-Small_Trans.csv --n 20000 --concurrency 32
+# rings + console (uses the features cached by `baselines`)
+.venv/bin/ringbreaker rings --features data/processed/HI-Small_Trans.features.parquet --dataset HI-Small
+.venv/bin/ringbreaker console --cases reports/rings/HI-Small.cases.json   # http://127.0.0.1:8001
 # or without the real data:
 .venv/bin/ringbreaker simulate --out data/raw/sim_upi.csv
 ```
 Runs on a 14 GB laptop: baselines about 3 min, GNN + hybrid about 30 min on an RTX 3050 (6 GB).
 
 ## Known limitations
-- Single seed per model, so no confidence intervals yet. Adding multi-seed runs is next.
+- Single seed per model, so no confidence intervals yet (this matters most for the ring-mining gain). Adding multi-seed runs is next.
+- The console is read-only over a precomputed case file: no live feed from the stream, no case management or analyst feedback loop.
 - Simulator laundering amounts are easier to separate than real data; use it for pipeline tests
   and drift experiments, not headline numbers.
 - The `serve-bench` numbers are in-process (no network or Redis); the streaming numbers above are the realistic ones.
@@ -146,6 +201,6 @@ Runs on a 14 GB laptop: baselines about 3 min, GNN + hybrid about 30 min on an R
 1. ✅ Loader, simulator, point-in-time features, B0/B1/B2
 2. ✅ Causal temporal GNN, out-of-fold stacking, hybrid
 3. ✅ Real-time scoring: online engine + parity tests, Redpanda stream, Redis state, FastAPI service, Docker Compose, Prometheus metrics
-4. ⬜ Ring detection (communities + temporal cycle mining), SHAP / subgraph explanations, investigator console
+4. ✅ Ring mining (temporal edge components + cycle search), TreeSHAP explanations, investigator console
 5. ⬜ Multi-seed confidence intervals, LI-Small, realistic simulator, drift experiments, monitoring (Prometheus/Grafana)
 6. ⬜ Demo, write-up
