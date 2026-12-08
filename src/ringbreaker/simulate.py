@@ -63,6 +63,8 @@ class _Sim:
         self.extra_bank: dict[int, int] = {}
         self.rows: list[tuple[float, int, int, float, str, int]] = []  # (t_hours, src, dst, amt, fmt, label)
         self.horizon = cfg.days * 24.0
+        self.cur_op: tuple[int, str] = (-1, "")  # (operation id, type) stamped on rows added now
+        self.row_ops: list[tuple[int, str]] = []  # parallel to self.rows: ground truth for ring mining
 
     # ---------------------------------------------------------------- helpers
     def new_account(self) -> int:
@@ -74,6 +76,7 @@ class _Sim:
     def add(self, t: float, src: int, dst: int, amt: float, fmt: str, label: int) -> None:
         if 0 <= t < self.horizon and src != dst and amt > 0:
             self.rows.append((t, src, dst, round(float(amt), 2), fmt, label))
+            self.row_ops.append(self.cur_op)
 
     def _time_of_day(self, size: int) -> np.ndarray:
         """Hours in [0, 24): mostly daytime with a thin night tail."""
@@ -204,9 +207,11 @@ class _Sim:
         self.exchange = self.new_account()
         ops = [self.scam_collection, self.chain, self.scatter_gather, self.cycle]
         weights = [0.45, 0.2, 0.2, 0.15]
-        for _ in range(self.cfg.n_operations):
+        for k in range(self.cfg.n_operations):
             op = ops[self.rng.choice(len(ops), p=weights)]
+            self.cur_op = (k, op.__name__)
             op(self.rng.uniform(0, self.horizon - 48))
+        self.cur_op = (-1, "")
 
     # ---------------------------------------------------------------- output
     def run(self) -> pl.DataFrame:
@@ -216,8 +221,12 @@ class _Sim:
         self.laundering()
         extra = pl.DataFrame(
             self.rows, schema=["t", "src", "dst", "amt", "fmt", "label"], orient="row"
-        ).with_columns(pl.col("label").cast(pl.Int8))
-        df = pl.concat([personal, extra.with_columns(pl.col("src", "dst").cast(pl.Int64))], how="vertical_relaxed")
+        ).with_columns(pl.col("label").cast(pl.Int8),
+                       op_id=pl.Series([o[0] for o in self.row_ops], dtype=pl.Int64),
+                       op_type=pl.Series([o[1] for o in self.row_ops], dtype=pl.Utf8))
+        extra = extra.with_columns(pl.col("src", "dst").cast(pl.Int64))
+        df = pl.concat([personal.with_columns(op_id=pl.lit(-1, dtype=pl.Int64), op_type=pl.lit("")), extra],
+                       how="vertical_relaxed")
         return self._to_aml_format(df.filter((pl.col("t") < self.horizon) & (pl.col("src") != pl.col("dst"))))
 
     def _to_aml_format(self, df: pl.DataFrame) -> pl.DataFrame:
@@ -241,6 +250,8 @@ class _Sim:
                 "Payment Currency": CCY,
                 "Payment Format": df["fmt"],
                 "Is Laundering": df["label"],
+                "_op_id": df["op_id"],
+                "_op_type": df["op_type"],
             }
         )
         return out.sort("Timestamp", maintain_order=True)
@@ -255,6 +266,13 @@ def write_csv(df: pl.DataFrame, path: str | Path) -> None:
     """Write with AMLworld's exact header, which repeats 'Account' twice."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    if "_op_id" in df.columns:
+        # Ground truth sidecar: txn_id is the row index, which equals `load_transactions`' txn_id
+        # (the table is already in stable time order). Not part of the AMLworld format.
+        ops = df.with_row_index("txn_id").filter(pl.col("_op_id") >= 0).select(
+            "txn_id", op_id="_op_id", op_type="_op_type")
+        ops.write_csv(path.with_suffix(".ops.csv"))
+        df = df.drop("_op_id", "_op_type")
     header = "Timestamp,From Bank,Account,To Bank,Account,Amount Received,Receiving Currency,Amount Paid,Payment Currency,Payment Format,Is Laundering\n"
     with path.open("w") as f:
         f.write(header)
