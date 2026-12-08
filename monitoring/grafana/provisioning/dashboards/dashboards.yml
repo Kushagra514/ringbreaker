@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: ringbreaker
+    folder: RingBreaker
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

@@ -1,6 +1,7 @@
 # RingBreaker streaming stack:  replay -> Redpanda(txns) -> worker -> Redis state -> scores/alerts
 #   docker compose up -d --build
 #   docker compose run --rm replay --raw /data/HI-Small_Trans.csv --rate 2000 --limit 100000
+#   docker compose --profile monitoring up -d     # Prometheus :9090, Grafana :3000 (dashboard: RingBreaker)
 # Models are read from ./reports (B2_lgbm_graph.txt + .meta.json, produced by `ringbreaker baselines`).
 name: ringbreaker
 
@@ -70,3 +71,26 @@ services:
     profiles: ["tools"]
     depends_on:
       topics: {condition: service_completed_successfully}
+
+  # ---- optional monitoring: `docker compose --profile monitoring up -d`
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=2d"]
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+    profiles: ["monitoring"]
+    depends_on: [worker, api]
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      # local demo only: bound to 127.0.0.1, anonymous viewers allowed so the dashboard opens without a login
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/ringbreaker.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    profiles: ["monitoring"]
+    depends_on: [prometheus]
