@@ -88,28 +88,36 @@ def stat_cards():
 
 def f1_chart():
     base = json.loads((ROOT / "reports/HI-Small_Trans.baselines.json").read_text())["results"]
-    gnn = json.loads((ROOT / "reports/HI-Small_Trans.gnn.json").read_text())["results"]
-    rows = [("B0  rules engine", base["B0_rules"]["f1"], GREY), ("B1  LightGBM · velocity features", base["B1_lgbm_velocity"]["f1"], BLUE),
-            ("B2  LightGBM · + graph features", base["B2_lgbm_graph"]["f1"], BLUE),
-            ("M1  causal temporal GNN", gnn["M1_causal_temporal_gnn"]["f1"], PURPLE),
-            ("M2c hybrid: B2 + GNN score", gnn["M2c_hybrid_score_pct"]["f1"], GREEN)]
-    ring_f1 = json.loads((ROOT / "reports/rings_HI-Small.json").read_text())["test"]["rings"]["f1"]
-    rows.append(("B2 + ring mining (flagged set)", ring_f1, RED))
+    ms = json.loads((ROOT / "reports/multiseed_HI-Small.json").read_text())["seed_spread"]
+    f = lambda k: (ms[k]["f1"]["mean"], ms[k]["f1"]["sd"])
+    rows = [("B0  rules engine", base["B0_rules"]["f1"], None, GREY),
+            ("B1  LightGBM · velocity features", *f("B1_lgbm_velocity"), BLUE),
+            ("B2  LightGBM · + graph features", *f("B2_lgbm_graph"), BLUE),
+            ("M1  causal temporal GNN", *f("M1_causal_temporal_gnn"), PURPLE),
+            ("M2c hybrid: B2 + GNN score", *f("M2c_hybrid_score_pct"), GREEN),
+            ("B2 + ring mining (flagged set)", *f("B2+rings"), RED)]
     w, row_h, top, left = 1280, 54, 70, 300
     h = top + row_h * len(rows) + 40
     b = [f'<rect width="{w}" height="{h}" rx="14" fill="{CARD}" stroke="{LINE}"/>',
          text(28, 40, "Minority-class F1 on the HI-Small test split", 20, TX, 700),
-         text(w - 28, 40, "temporal split · thresholds fixed on validation · single seed", 13, MU, 400, "end")]
-    scale = (w - left - 120) / 0.8
+         text(w - 28, 40, "mean of 5 seeds, whisker = ±1 sd · temporal split · thresholds fixed on validation", 13, MU, 400, "end")]
+    scale = (w - left - 160) / 0.8
     for g in (0.0, 0.2, 0.4, 0.6, 0.8):
         x = left + g * scale
         b.append(f'<line x1="{x}" y1="{top - 14}" x2="{x}" y2="{h - 34}" stroke="{LINE}" stroke-dasharray="3 5"/>')
         b.append(text(x, h - 14, f"{g:.1f}", 12, MU, 400, "middle"))
-    for i, (label, v, c) in enumerate(rows):
+    for i, (label, v, sd, c) in enumerate(rows):
         y = top + i * row_h
         b.append(text(left - 16, y + 22, label, 15, TX, 500, "end"))
         b.append(f'<rect x="{left}" y="{y + 4}" width="{max(v * scale, 3):.1f}" height="26" rx="6" fill="{c}"/>')
-        b.append(text(left + v * scale + 12, y + 23, f"{v:.3f}", 15, TX, 700))
+        end = left + v * scale
+        if sd:
+            x1, x2 = left + (v - sd) * scale, left + (v + sd) * scale
+            b.append(f'<line x1="{x1:.1f}" y1="{y + 17}" x2="{x2:.1f}" y2="{y + 17}" stroke="#ffffff" stroke-width="2"/>'
+                     f'<line x1="{x1:.1f}" y1="{y + 10}" x2="{x1:.1f}" y2="{y + 24}" stroke="#ffffff" stroke-width="2"/>'
+                     f'<line x1="{x2:.1f}" y1="{y + 10}" x2="{x2:.1f}" y2="{y + 24}" stroke="#ffffff" stroke-width="2"/>')
+            end = x2
+        b.append(text(end + 12, y + 23, f"{v:.3f}" + (f" ± {sd:.3f}" if sd else ""), 15, TX, 700))
     return svg(w, h, "".join(b))
 
 
