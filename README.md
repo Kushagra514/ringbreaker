@@ -168,6 +168,8 @@ curl -s localhost:9100/metrics | grep rb_worker_txns_total
 python scripts/load_test_api.py --raw data/raw/HI-Small_Trans.csv --n 20000 --concurrency 32
 ```
 
+Optional dashboards: `docker compose --profile monitoring up -d` adds Prometheus (`:9090`) and Grafana (`:3000`, local only, anonymous viewer) with a provisioned **RingBreaker streaming overview** dashboard: throughput, alert rate and fraction, consumer lag, end-to-end and batch latency percentiles, API `/score` latency and bad-message count. Checked against a live 2,000 to 3,000 txn/s replay; the alert-fraction panel is there to watch for drift, but no drift experiment has been run yet.
+
 | Measurement (12-core laptop, B2 model) | Result |
 |---|---|
 | Parity: 100K real txns through Kafka → worker → Redis → LightGBM vs offline | **identical** (max abs diff 0.0) |
@@ -212,7 +214,8 @@ for all 17 chains, all 13 cycles, and 13 of 15 scatter-gathers.
 | ✅ done | **Multi-seed confidence intervals** | 5 seeds for LightGBM, GNN and hybrid, plus a paired block bootstrap over the test period (`ringbreaker seeds`, `ringbreaker ci`). Results are in the tables above; raw output is `reports/multiseed_HI-Small.json` |
 | ✅ done | **A dataset quirk in the HI-Small test period** | Normal traffic nearly stops after 10 Sep while laundering carries on. Metrics are now reported separately for the busy period and the tail (see above) |
 | ⬜ next | LI-Small and the Medium/Large sets | Check that conclusions hold on lower-laundering-rate data |
-| ⬜ next | Drift experiments and Grafana dashboards | Prometheus metrics already exist; add dashboards and simulated drift |
+| ✅ done | **Grafana dashboard** | Provisioned Prometheus + Grafana profile in `docker-compose.yml`, config in `monitoring/` |
+| ⬜ next | Drift experiments | Simulate a shift in the transaction stream and check that the alert-fraction and score panels show it |
 | ⬜ next | Live feed into the console | Console currently reads a precomputed case file |
 
 ## 🧭 Scope
