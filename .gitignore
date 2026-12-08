@@ -8,3 +8,5 @@ data/
 reports/gnn_artifacts*/
 reports/*.txt
 reports/*.pt
+reports/rings/
+reports/sim*/*.txt

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import time
 
 from .baselines import run_baselines
@@ -51,6 +52,19 @@ def main(argv: list[str] | None = None) -> None:
     rep.add_argument("--rate", type=float, default=0.0, help="transactions per second; 0 = unthrottled")
     rep.add_argument("--limit", type=int, default=100_000)
 
+    rg = sub.add_parser("rings", help="mine laundering rings from model scores and write investigator case files")
+    rg.add_argument("--features", required=True, help="features parquet cached by `baselines`")
+    rg.add_argument("--models", default="reports")
+    rg.add_argument("--dataset", required=True, help="label used in output file names")
+    rg.add_argument("--ops", default=None, help="ground-truth operations sidecar (simulator only)")
+    rg.add_argument("--out", default="reports/rings")
+    rg.add_argument("--top", type=int, default=300)
+
+    con = sub.add_parser("console", help="serve the investigator console over a cases file")
+    con.add_argument("--cases", required=True)
+    con.add_argument("--host", default="127.0.0.1")
+    con.add_argument("--port", type=int, default=8001)
+
     args = parser.parse_args(argv)
     if args.cmd == "simulate":
         t0 = time.perf_counter()
@@ -64,7 +78,6 @@ def main(argv: list[str] | None = None) -> None:
 
         print(to_markdown(report))
     elif args.cmd == "serve-bench":
-        import json
 
         from .scorer import benchmark
 
@@ -77,8 +90,18 @@ def main(argv: list[str] | None = None) -> None:
         from .worker import main as run_worker
 
         run_worker()
+    elif args.cmd == "rings":
+        from .ring_run import run
+
+        print(json.dumps(run(args.features, args.models, args.out, args.dataset, args.ops, top=args.top), indent=2))
+    elif args.cmd == "console":
+        import os
+
+        import uvicorn
+
+        os.environ["RINGS_CASES"] = args.cases
+        uvicorn.run("ringbreaker.console:app", host=args.host, port=args.port)
     elif args.cmd == "replay":
-        import json
 
         from .replay import replay
 
