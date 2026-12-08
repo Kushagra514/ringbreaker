@@ -45,31 +45,44 @@ time-ordered transaction list where each row says *why* it scored high, in words
 ## 📊 Results at a glance
 Strict **temporal** test split (last 20% of the timeline) of IBM AMLworld **HI-Small**: 5.08M
 transactions, 0.177% laundering. Alert thresholds are chosen on validation and applied unchanged to
-test. Single seed unless stated; treat differences under ~0.02 F1 as noise.
+test. Figures are the **mean of 5 seeds** (± one standard deviation across seeds). Intervals on differences are 95% paired block-bootstrap intervals over the test period (6-hour blocks, 1,000 resamples). Seeds change the models, not the split, and only HI-Small has been run.
 
-<img src="docs/f1_chart.svg" alt="Minority-class F1: rules 0.018, B1 0.488, B2 0.664, GNN 0.642, hybrid 0.674, rings 0.717" width="100%">
+<img src="docs/f1_chart.svg" alt="Minority-class F1, mean of 5 seeds: rules 0.018, B1 0.499, B2 0.672, GNN 0.613, hybrid 0.682, rings 0.723" width="100%">
 
 | Question | Answer |
 |---|---|
-| How much do relational features matter? | Rules → velocity → graph features: minority F1 **0.02 → 0.49 → 0.66** |
-| Does a GNN beat hand-built graph features? | Not alone (0.64 vs 0.66), but it needs no feature engineering and it is *causal*: it only sees earlier transactions, so it could run live |
-| Does stacking GNN + LightGBM help? | Barely (+0.010 F1, within noise). Reported as it is |
+| How much do relational features matter? | Rules → velocity → graph features: minority F1 **0.02 → 0.50 → 0.67**. Graph features add **+0.173** F1 (95% CI +0.130 to +0.213) |
+| Does a GNN beat hand-built graph features? | **No, not alone**: 0.613 ± 0.028 vs 0.672 ± 0.008, a paired gap of −0.057 (−0.089 to −0.015). It needs no feature engineering and it is *causal* (it only sees earlier transactions), so it could run live, but it does not replace the features. The 0.642 I first reported from one seed was its best seed |
+| Does stacking GNN + LightGBM help? | Marginally: +0.010 F1 (95% CI +0.002 to +0.019). That is smaller than the hybrid's own seed-to-seed spread (sd 0.016), so call it a small gain at best |
 | Is the live service faithful to the offline model? | **Bit-exact**: 100,000 real transactions through Kafka → Redis → LightGBM score identically to offline batch (max abs diff 0.0) |
 | How fast? | **~10K txn/s** per worker; `/score` p50 **1.4 ms**, p99 3.0 ms (one process) |
-| Do rings help an investigator? | 1,137 alerts collapse into **151 rings**; ring-flagged F1 0.664 → 0.717 (uncertain, see below) |
+| Do rings help an investigator? | 1,137 alerts collapse into **151 rings** (seed 7). Ring-flagged F1 0.672 → **0.723**, +0.050 (95% CI +0.040 to +0.061); the rule was tuned on validation, where the gain was far smaller (see below) |
+
+### The busy period vs the tail
+HI-Small's test window has a near-empty tail: after 11 Sep 2022 normal traffic almost stops while laundering carries on, so **36% of test positives (655 of 1,798) sit in just 1,108 rows**, and every model scores far higher there. The busy period is the more realistic number.
+
+| Model (mean of 5 seeds) | F1 overall | F1 busy period (1,014,774 rows, 1,143 positives) | F1 tail (1,108 rows, 655 positives) |
+|---|---:|---:|---:|
+| B1 LightGBM, velocity features | 0.499 | 0.332 | 0.751 |
+| B2 LightGBM + graph features | 0.672 | 0.544 | 0.860 |
+| M1 causal temporal GNN | 0.613 | 0.439 | 0.898 |
+| M2c hybrid | 0.682 | 0.551 | 0.875 |
+| B2 + ring mining | 0.723 | 0.590 | 0.901 |
+
+Read the overall column with that in mind: on the busy period B2 reaches 0.54 and 0.59 with rings. The GNN alone is the best model on the tail but clearly behind on the busy period.
 
 <details>
 <summary><b>Full model comparison table</b></summary>
 
-| Model | PR-AUC | Minority F1 | Precision | Recall |
+| Model (mean of 5 seeds) | PR-AUC | Minority F1 | Precision | Recall |
 |---|---:|---:|---:|---:|
 | B0 rules engine | 0.006 | 0.018 | 0.009 | 0.167 |
-| B1 LightGBM, velocity features | 0.493 | 0.488 | 0.756 | 0.360 |
-| B2 LightGBM + graph features | 0.662 | 0.664 | 0.857 | 0.542 |
-| M1 causal temporal GNN (alone) | 0.624 | 0.642 | 0.779 | 0.546 |
-| M2a hybrid: B2 + GNN score + embedding PCs | 0.670 | 0.662 | 0.791 | 0.570 |
-| M2b hybrid: B2 + raw GNN score | 0.652 | 0.653 | 0.816 | 0.544 |
-| M2c hybrid: B2 + percentile-normalised GNN score | **0.676** | **0.674** | 0.780 | 0.594 |
+| B1 LightGBM, velocity features | 0.496 | 0.499 ± 0.007 | 0.755 | 0.373 |
+| B2 LightGBM + graph features | 0.675 | 0.672 ± 0.008 | 0.876 | 0.545 |
+| M1 causal temporal GNN (alone) | 0.608 | 0.613 ± 0.028 | 0.677 | 0.564 |
+| M2a hybrid: B2 + GNN score + embedding PCs | 0.648 | 0.654 ± 0.019 | 0.813 | 0.549 |
+| M2b hybrid: B2 + raw GNN score | 0.664 | 0.661 ± 0.016 | 0.839 | 0.546 |
+| M2c hybrid: B2 + percentile-normalised GNN score | **0.685** | **0.682 ± 0.016** | 0.861 | 0.567 |
 
 For reference, the Multi-GNN paper reports minority F1 57.2% for its adapted GIN on this dataset.
 That is **not** a like-for-like comparison: the paper's setup lets test edges see neighbours from the
@@ -178,7 +191,7 @@ transaction with exact TreeSHAP reasons and writes case files; `ringbreaker cons
 
 | Test split | Alerts | Rings to review | Edge F1: alerts → ring-flagged | Precision | Recall | Rings mostly laundering |
 |---|---:|---:|---:|---:|---:|---:|
-| IBM AMLworld HI-Small | 1,137 | 151 | 0.664 → **0.717** | 0.857 → 0.902 | 0.542 → 0.596 | 90% |
+| IBM AMLworld HI-Small (F1, precision, recall: mean of 5 seeds; alerts, rings: seed 7) | 1,137 | 151 | 0.672 → **0.723** | 0.876 → 0.912 | 0.545 → 0.598 | 90% |
 | Simulator, 600 operations | 1,183 | 59 | 0.986 → 0.992 | 0.993 → 0.995 | 0.979 → 0.989 | 100% |
 
 On the simulator, where operations are known exactly (104 test operations), shape detection is right
@@ -186,7 +199,7 @@ for all 17 chains, all 13 cycles, and 13 of 15 scatter-gathers.
 
 > [!WARNING]
 > **Read these numbers carefully.**
-> - **On HI-Small the F1 gain is uncertain.** On *validation* the same rule moved F1 only 0.599 → 0.605; on test, 0.664 → 0.717. The defensible claim is "no worse, and ~7x fewer items to review".
+> - **The F1 gain is not stable across periods.** The ring parameters were tuned on validation, where the same rule moved F1 only 0.599 → 0.605 (seed 7). On test it is 0.672 → 0.723 over 5 seeds (+0.050, 95% CI +0.040 to +0.061); that interval reflects test-period sampling, not the choice of ring parameters. The defensible claim is "no worse, and ~7x fewer items to review".
 > - **Most laundering transactions in HI-Small are not in a visible multi-transaction ring.** Linking the true labels the same way (checked on validation), 72% of "operations" are a single transaction. That caps what ring mining can show there, and rings lose some recall on lone laundering transactions. Operations on HI-Small are a proxy; the raw AMLworld patterns file would be exact.
 > - **The simulator is easy** (B2 already reaches F1 0.986), so its ring numbers show the pipeline works, not that real mule rings are this separable.
 > - **Shared accounts merge operations:** the simulator's shared exchange sink fused several operations into one 740-transaction ring, and cycle search is skipped above 400 transactions.
@@ -196,8 +209,8 @@ for all 17 chains, all 13 cycles, and 13 of 15 scatter-gathers.
 
 | Status | Work | Detail |
 |---|---|---|
-| 🟡 running | **Multi-seed confidence intervals** | 5 seeds for LightGBM, GNN and hybrid, plus a paired block bootstrap over the test period (`ringbreaker seeds`, `ringbreaker ci`). Tooling is merged; the full-data runs are in progress, so the single-seed caveats above still stand |
-| 🟡 investigating | **A dataset quirk in the HI-Small test period** | Normal traffic nearly stops after 10 Sep while laundering carries on, so about 36% of test positives (655 of 1,798) fall in a near-empty tail. Metrics will be reported separately for the busy period and the tail |
+| ✅ done | **Multi-seed confidence intervals** | 5 seeds for LightGBM, GNN and hybrid, plus a paired block bootstrap over the test period (`ringbreaker seeds`, `ringbreaker ci`). Results are in the tables above; raw output is `reports/multiseed_HI-Small.json` |
+| ✅ done | **A dataset quirk in the HI-Small test period** | Normal traffic nearly stops after 10 Sep while laundering carries on. Metrics are now reported separately for the busy period and the tail (see above) |
 | ⬜ next | LI-Small and the Medium/Large sets | Check that conclusions hold on lower-laundering-rate data |
 | ⬜ next | Drift experiments and Grafana dashboards | Prometheus metrics already exist; add dashboards and simulated drift |
 | ⬜ next | Live feed into the console | Console currently reads a precomputed case file |
@@ -253,7 +266,7 @@ Plus `docker-compose.yml`, `Dockerfile`, `scripts/` and `tests/` (about 3,000 li
 <details>
 <summary><b>Known limitations</b></summary>
 
-- **Single seed** for most numbers above; multi-seed runs and bootstrap intervals are in progress.
+- **Five seeds, one dataset, one split.** Intervals cover seed variation and test-period sampling, not a different dataset or time split. The tail effect above inflates every overall F1.
 - The simulator's laundering is easier to separate than real data: use it for pipeline tests and ring-shape checks, not headline numbers.
 - Only HI-Small has been run; LI-Small and the Medium/Large sets are not.
 - Streaming runs one ordered partition and one worker (~10K txn/s). Redis holds 7 days of events per account in memory.
