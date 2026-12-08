@@ -1,0 +1,37 @@
+{
+  "features": [
+    "log_amount",
+    "is_round_100",
+    "hour",
+    "weekday",
+    "same_bank",
+    "cross_ccy",
+    "fmt",
+    "src_out_cnt_1h",
+    "src_out_sum_1h",
+    "src_out_cnt_24h",
+    "src_out_sum_24h",
+    "src_out_cnt_7d",
+    "src_out_sum_7d",
+    "src_out_uniq_24h",
+    "src_out_uniq_7d",
+    "dst_in_cnt_1h",
+    "dst_in_sum_1h",
+    "dst_in_cnt_24h",
+    "dst_in_sum_24h",
+    "dst_in_cnt_7d",
+    "dst_in_sum_7d",
+    "dst_in_uniq_24h",
+    "dst_in_uniq_7d",
+    "amount_vs_src_avg_out_7d"
+  ],
+  "fmt_vocab": [
+    "Card",
+    "Cash",
+    "IMPS",
+    "NEFT",
+    "UPI"
+  ],
+  "threshold": 0.30257681049589713,
+  "dataset": "sim_ops600.csv"
+}

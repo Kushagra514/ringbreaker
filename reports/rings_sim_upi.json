@@ -1,0 +1,148 @@
+{
+  "dataset": "sim_upi",
+  "model": "B2_lgbm_graph",
+  "alert_threshold": 0.14430704881467332,
+  "params": {
+    "edge_threshold": 0.01,
+    "delta_h": 72,
+    "min_edges": 2
+  },
+  "tuning": "edge-level F1 of ring-flagged transactions on the validation split",
+  "test": {
+    "alerts_only": {
+      "precision": 0.9887005649717514,
+      "recall": 0.8974358974358975,
+      "f1": 0.9408602150537635,
+      "flagged": 177
+    },
+    "rings": {
+      "precision": 0.9946236559139785,
+      "recall": 0.9487179487179487,
+      "f1": 0.9711286089238845,
+      "flagged": 186
+    },
+    "operations": {
+      "n_ops": 14,
+      "median_size": 9.0,
+      "alerts_cover_ge50": 1.0,
+      "rings_cover_ge50": 1.0,
+      "alerts_touch": 1.0,
+      "rings_touch": 1.0
+    },
+    "n_rings": 13,
+    "ring_purity_ge50": 1.0,
+    "ring_any_laundering": 1.0,
+    "median_ring_edges": 8.0,
+    "largest_ring_edges": 72
+  },
+  "review_workload": {
+    "alerts": 177,
+    "rings": 13
+  },
+  "shapes": {
+    "chain": 3,
+    "cycle": 2,
+    "fan-in": 4,
+    "scatter-gather": 4
+  },
+  "grid_top5": [
+    {
+      "edge_threshold": 0.01,
+      "delta_h": 24,
+      "min_edges": 2,
+      "f1": 0.9700176366843034,
+      "precision": 1.0,
+      "recall": 0.9417808219178082,
+      "n_rings": 26
+    },
+    {
+      "edge_threshold": 0.01,
+      "delta_h": 72,
+      "min_edges": 2,
+      "f1": 0.9700176366843034,
+      "precision": 1.0,
+      "recall": 0.9417808219178082,
+      "n_rings": 24
+    },
+    {
+      "edge_threshold": 0.01,
+      "delta_h": 24,
+      "min_edges": 3,
+      "f1": 0.9663716814159291,
+      "precision": 1.0,
+      "recall": 0.934931506849315,
+      "n_rings": 25
+    },
+    {
+      "edge_threshold": 0.01,
+      "delta_h": 72,
+      "min_edges": 3,
+      "f1": 0.9663716814159291,
+      "precision": 1.0,
+      "recall": 0.934931506849315,
+      "n_rings": 23
+    },
+    {
+      "edge_threshold": 0.03,
+      "delta_h": 24,
+      "min_edges": 2,
+      "f1": 0.9645390070921985,
+      "precision": 1.0,
+      "recall": 0.9315068493150684,
+      "n_rings": 26
+    }
+  ],
+  "operations": {
+    "n_ops": 20,
+    "by_type": {
+      "chain": {
+        "n": 4,
+        "median_txns": 4.0,
+        "alerts_cover_ge50": 1.0,
+        "rings_cover_ge50": 1.0,
+        "rings_touch": 1.0
+      },
+      "cycle": {
+        "n": 3,
+        "median_txns": 5.0,
+        "alerts_cover_ge50": 1.0,
+        "rings_cover_ge50": 1.0,
+        "rings_touch": 1.0
+      },
+      "scam_collection": {
+        "n": 8,
+        "median_txns": 13.0,
+        "alerts_cover_ge50": 1.0,
+        "rings_cover_ge50": 1.0,
+        "rings_touch": 1.0
+      },
+      "scatter_gather": {
+        "n": 5,
+        "median_txns": 8.0,
+        "alerts_cover_ge50": 1.0,
+        "rings_cover_ge50": 1.0,
+        "rings_touch": 1.0
+      }
+    },
+    "alerts_cover_ge50": 1.0,
+    "rings_cover_ge50": 1.0,
+    "rings_touch": 1.0
+  },
+  "shape_confusion": {
+    "chain": {
+      "chain": 2
+    },
+    "scatter_gather": {
+      "scatter-gather": 3,
+      "fan-in": 1
+    },
+    "scam_collection": {
+      "fan-in": 3,
+      "scatter-gather": 1
+    },
+    "cycle": {
+      "chain": 1,
+      "cycle": 2
+    }
+  }
+}
