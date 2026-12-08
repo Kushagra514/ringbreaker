@@ -31,6 +31,7 @@ def main(argv: list[str] | None = None) -> None:
     gnn.add_argument("--out", default="reports")
     gnn.add_argument("--cache", default="data/processed", help="where `baselines` cached the features")
     gnn.add_argument("--epochs", type=int, default=8)
+    gnn.add_argument("--seed", type=int, default=7)
     gnn.add_argument("--no-hybrid", action="store_true")
 
     bench = sub.add_parser("serve-bench", help="replay transactions through the real-time scorer, report latency")
@@ -64,6 +65,19 @@ def main(argv: list[str] | None = None) -> None:
     con.add_argument("--cases", required=True)
     con.add_argument("--host", default="127.0.0.1")
     con.add_argument("--port", type=int, default=8001)
+
+    ms = sub.add_parser("seeds", help="re-train B1/B2 (and ring tuning) for several seeds")
+    ms.add_argument("--features", required=True)
+    ms.add_argument("--out", default="reports/seeds/lgbm")
+    ms.add_argument("--seeds", type=int, nargs="+", default=[7, 11, 13, 17, 19])
+
+    ag = sub.add_parser("ci", help="seed spread + block-bootstrap confidence intervals from saved predictions")
+    ag.add_argument("--features", required=True)
+    ag.add_argument("--lgbm-dir", default="reports/seeds/lgbm")
+    ag.add_argument("--gnn-dirs", nargs="+", default=["reports"] + [f"reports/seeds/s{s}" for s in (11, 13, 17, 19)])
+    ag.add_argument("--seeds", type=int, nargs="+", default=[7, 11, 13, 17, 19])
+    ag.add_argument("--out", default="reports/multiseed_HI-Small.json")
+    ag.add_argument("--n-boot", type=int, default=1000)
 
     args = parser.parse_args(argv)
     if args.cmd == "simulate":
@@ -101,6 +115,15 @@ def main(argv: list[str] | None = None) -> None:
 
         os.environ["RINGS_CASES"] = args.cases
         uvicorn.run("ringbreaker.console:app", host=args.host, port=args.port)
+    elif args.cmd == "seeds":
+        from .multiseed import run_lgbm_seeds
+
+        run_lgbm_seeds(args.features, args.out, args.seeds)
+    elif args.cmd == "ci":
+        from .multiseed import aggregate
+
+        aggregate(args.features, args.lgbm_dir, args.gnn_dirs, args.seeds, args.out, args.n_boot)
+        print(f"wrote {args.out}")
     elif args.cmd == "replay":
 
         from .replay import replay
@@ -110,7 +133,7 @@ def main(argv: list[str] | None = None) -> None:
         from .gnn import TrainConfig
         from .gnn_run import run_gnn
 
-        report = run_gnn(args.raw, args.out, args.cache, TrainConfig(epochs=args.epochs), hybrid=not args.no_hybrid)
+        report = run_gnn(args.raw, args.out, args.cache, TrainConfig(epochs=args.epochs, seed=args.seed), hybrid=not args.no_hybrid)
         for name, r in report["results"].items():
             print(f"{name}: PR-AUC {r['pr_auc']:.3f}  minority F1 {r['f1']:.3f}  "
                   f"precision {r['precision']:.3f}  recall {r['recall']:.3f}")

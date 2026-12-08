@@ -10,3 +10,7 @@ reports/*.txt
 reports/*.pt
 reports/rings/
 reports/sim*/*.txt
+reports/seeds/*/gnn_artifacts/
+reports/seeds/*/*.txt
+reports/seeds/*/*.npz
+reports/*.npz
