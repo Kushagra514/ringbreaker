@@ -89,6 +89,20 @@ That is **not** a like-for-like comparison: the paper's setup lets test edges se
 whole graph including later transactions, and uses different splits. Ours only ever sees the past.
 </details>
 
+### Does it hold on LI-Small, which has fewer laundering cases?
+LI-Small is the same simulator with a lower laundering rate: 6.92M transactions, **0.052% laundering** (HI-Small is 0.177%), and only 925 positives in the temporal test split. Same pipeline, same 60/20/20 split, same 5 seeds for LightGBM and ring mining. **The GNN and hybrid were not run on it**: the machine's GPU driver stopped working after a kernel update, and 20 epochs plus out-of-fold models on CPU were not practical.
+
+| Mean of 5 seeds | HI-Small F1 | LI-Small F1 | LI-Small busy period / tail |
+|---|---:|---:|---:|
+| B1 LightGBM, velocity features | 0.499 | 0.182 ± 0.009 | 0.114 / 0.661 |
+| B2 LightGBM + graph features | 0.672 | 0.337 ± 0.015 | 0.245 / 0.756 |
+| B2 + ring mining | 0.723 | 0.378 ± 0.013 | 0.255 / 0.860 |
+
+- **The ordering holds, the level does not.** Graph features still add a clear gain over velocity features (+0.154 F1, 95% CI +0.128 to +0.184), but F1 roughly halves. Recall is the casualty: B2 finds about 22% of laundering transactions (precision 0.71), against 55% on HI-Small.
+- **Ring mining helps less than the headline suggests.** Overall F1 rises +0.043 (CI +0.015 to +0.074), and precision from 0.71 to 0.84, but nearly all of it is in the near-empty tail (0.756 to 0.860). In the busy period it is 0.245 to 0.255, a gain of about +0.01. Rings also do not cover more laundering operations than plain alerts do (operations at least half covered: 12.0% by alerts, 10.3% by rings, seed 7). What it does do is shrink the review queue, from 239 alerts to 47 rings, 70% of them mostly laundering.
+- **The intervals are wider.** Seed-to-seed spread for B2 is 0.015 F1 against 0.008 on HI-Small, and the test period holds few positives, so treat small differences as unresolved.
+- **Raw output:** `reports/li-small/multiseed_LI-Small.json`, `reports/rings_LI-Small.json`.
+
 ## 🏗️ Architecture
 <img src="docs/architecture.svg" alt="Offline training, online streaming service and investigation pipeline" width="100%">
 
@@ -196,6 +210,7 @@ transaction with exact TreeSHAP reasons and writes case files; `ringbreaker cons
 | Test split | Alerts | Rings to review | Edge F1: alerts → ring-flagged | Precision | Recall | Rings mostly laundering |
 |---|---:|---:|---:|---:|---:|---:|
 | IBM AMLworld HI-Small (F1, precision, recall: mean of 5 seeds; alerts, rings: seed 7) | 1,137 | 151 | 0.672 → **0.723** | 0.876 → 0.912 | 0.545 → 0.598 | 90% |
+| IBM AMLworld LI-Small (F1, precision, recall: mean of 5 seeds; alerts, rings: seed 7) | 239 | 47 | 0.337 → **0.378** | 0.713 → 0.839 | 0.223 → 0.244 | 70% |
 | Simulator, 600 operations | 1,183 | 59 | 0.986 → 0.992 | 0.993 → 0.995 | 0.979 → 0.989 | 100% |
 
 On the simulator, where operations are known exactly (104 test operations), shape detection is right
@@ -235,7 +250,7 @@ Caveats: one synthetic perturbation per type, one perturbation seed, one dataset
 |---|---|---|
 | ✅ done | **Multi-seed confidence intervals** | 5 seeds for LightGBM, GNN and hybrid, plus a paired block bootstrap over the test period (`ringbreaker seeds`, `ringbreaker ci`). Results are in the tables above; raw output is `reports/multiseed_HI-Small.json` |
 | ✅ done | **A dataset quirk in the HI-Small test period** | Normal traffic nearly stops after 10 Sep while laundering carries on. Metrics are now reported separately for the busy period and the tail (see above) |
-| ⬜ next | LI-Small and the Medium/Large sets | Check that conclusions hold on lower-laundering-rate data |
+| 🟡 partly done | **LI-Small** | LightGBM, rings and intervals done (section above). GNN and hybrid not run (GPU driver down). Medium and Large sets not run |
 | ✅ done | **Grafana dashboard** | Provisioned Prometheus + Grafana profile in `docker-compose.yml`, config in `monitoring/` |
 | ✅ done | **Drift experiments** | Label-free monitors in the worker, four dashboard panels, and a perturbation experiment on the test stream (section above). Not done: automatic retraining or alert routing |
 | ✅ done | **Live feed into the console** | A Live tab groups the worker's alerts into emerging rings as they stream in (`live.py`). Not done: live clusters show scores only, with no per-transaction reasons |
@@ -294,7 +309,7 @@ Plus `docker-compose.yml`, `Dockerfile`, `scripts/` and `tests/` (about 3,000 li
 
 - **Five seeds, one dataset, one split.** Intervals cover seed variation and test-period sampling, not a different dataset or time split. The tail effect above inflates every overall F1.
 - The simulator's laundering is easier to separate than real data: use it for pipeline tests and ring-shape checks, not headline numbers.
-- Only HI-Small has been run; LI-Small and the Medium/Large sets are not.
+- Only HI-Small and LI-Small have been run, and the GNN and hybrid only on HI-Small. The Medium and Large sets are not run.
 - Streaming runs one ordered partition and one worker (~10K txn/s). Redis holds 7 days of events per account in memory.
 - Only the LightGBM model is served online; the GNN needs neighbour sampling at request time and is not wired into the stream.
 - Redpanda is the single-node dev container: the Compose file is a demo, not a production deployment (no auth, replication or persistence tuning).
