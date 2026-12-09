@@ -250,7 +250,8 @@ Caveats: one synthetic perturbation per type, one perturbation seed, one dataset
 |---|---|---|
 | ✅ done | **Multi-seed confidence intervals** | 5 seeds for LightGBM, GNN and hybrid, plus a paired block bootstrap over the test period (`ringbreaker seeds`, `ringbreaker ci`). Results are in the tables above; raw output is `reports/multiseed_HI-Small.json` |
 | ✅ done | **A dataset quirk in the HI-Small test period** | Normal traffic nearly stops after 10 Sep while laundering carries on. Metrics are now reported separately for the busy period and the tail (see above) |
-| 🟡 partly done | **LI-Small** | LightGBM, rings and intervals done (section above). GNN and hybrid not run (GPU driver down). Medium and Large sets not run |
+| 🟡 partly done | **LI-Small** | LightGBM, rings and intervals done (section above). GNN and hybrid not run (GPU driver down) |
+| ⬜ blocked | **HI-Medium (31.9M transactions)** | Does not fit in 14 GB RAM: the pipeline is in-memory, and measured peaks on LI-Small (3.8 GB to load, 7.5 GB to build features for 6.9M rows) scale to roughly 17 GB and 34 GB here; it was OOM-killed at a 9 GB cap while loading. Needs account-sharded feature building plus out-of-core or negative-subsampled training, or a 64 GB machine. A slice small enough to fit (under 4 days) would starve the 7-day features, so none was run |
 | ✅ done | **Grafana dashboard** | Provisioned Prometheus + Grafana profile in `docker-compose.yml`, config in `monitoring/` |
 | ✅ done | **Drift experiments** | Label-free monitors in the worker, four dashboard panels, and a perturbation experiment on the test stream (section above). Not done: automatic retraining or alert routing |
 | ✅ done | **Live feed into the console** | A Live tab groups the worker's alerts into emerging rings as they stream in (`live.py`). Not done: live clusters show scores only, with no per-transaction reasons |
@@ -309,7 +310,7 @@ Plus `docker-compose.yml`, `Dockerfile`, `scripts/` and `tests/` (about 3,000 li
 
 - **Five seeds, one dataset, one split.** Intervals cover seed variation and test-period sampling, not a different dataset or time split. The tail effect above inflates every overall F1.
 - The simulator's laundering is easier to separate than real data: use it for pipeline tests and ring-shape checks, not headline numbers.
-- Only HI-Small and LI-Small have been run, and the GNN and hybrid only on HI-Small. The Medium and Large sets are not run.
+- Only HI-Small and LI-Small have been run, and the GNN and hybrid only on HI-Small. The Medium and Large sets are not run: the feature pipeline holds everything in memory and needs roughly 1.1 KB per transaction at peak (7.5 GB for 6.9M rows), so HI-Medium would need about 34 GB.
 - Streaming runs one ordered partition and one worker (~10K txn/s). Redis holds 7 days of events per account in memory.
 - Only the LightGBM model is served online; the GNN needs neighbour sampling at request time and is not wired into the stream.
 - Redpanda is the single-node dev container: the Compose file is a demo, not a production deployment (no auth, replication or persistence tuning).
