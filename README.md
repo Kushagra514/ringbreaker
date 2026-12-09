@@ -168,7 +168,7 @@ curl -s localhost:9100/metrics | grep rb_worker_txns_total
 python scripts/load_test_api.py --raw data/raw/HI-Small_Trans.csv --n 20000 --concurrency 32
 ```
 
-Optional dashboards: `docker compose --profile monitoring up -d` adds Prometheus (`:9090`) and Grafana (`:3000`, local only, anonymous viewer) with a provisioned **RingBreaker streaming overview** dashboard: throughput, alert rate and fraction, consumer lag, end-to-end and batch latency percentiles, API `/score` latency and bad-message count. Checked against a live 2,000 to 3,000 txn/s replay; the alert-fraction panel is there to watch for drift, but no drift experiment has been run yet.
+Optional dashboards: `docker compose --profile monitoring up -d` adds Prometheus (`:9090`) and Grafana (`:3000`, local only, anonymous viewer) with a provisioned **RingBreaker streaming overview** dashboard: throughput, alert rate and fraction, consumer lag, end-to-end and batch latency percentiles, API `/score` latency and bad-message count. Checked against a live 2,000 to 3,000 txn/s replay. Four drift panels (score PSI, alert rate vs reference, log-amount PSI, unseen payment formats) are described in the next section.
 
 | Measurement (12-core laptop, B2 model) | Result |
 |---|---|
@@ -207,6 +207,26 @@ for all 17 chains, all 13 cycles, and 13 of 15 scatter-gathers.
 > - **Shared accounts merge operations:** the simulator's shared exchange sink fused several operations into one 740-transaction ring, and cycle search is skipped above 400 transactions.
 > - **TreeSHAP explains the model, not the world.** A reason says what pushed a score up, not that it is causal.
 
+## 📉 Drift: does the monitor notice when the model is about to fail?
+Fraud labels arrive weeks late, so a model can degrade for a long time with every dashboard green. The worker therefore tracks four **label-free** signals over its last ~5,000 transactions against a reference taken from the validation period: PSI of the score, the alert rate relative to the reference alert rate, PSI of the log-amount input, and the share of payments in a payment format never seen in training. (PSI under 0.1 is read as stable, over 0.25 as shifted.)
+
+To test it I perturbed the real HI-Small test stream from midnight on 9 Sep, rebuilt every feature with the real pipeline, and scored with the B2 model, then compared what the monitors saw with what the shift cost in F1 (which a live system could not see). Numbers are for the busy period after the onset; the alarm columns count 6-hour windows (8 after the onset).
+
+| Shift (from the onset) | F1 after onset (precision / recall) | Alert rate vs reference | Score PSI > 0.25 | Log-amount PSI > 0.25 | Unseen format > 1% | First alarm |
+|---|---|---:|---:|---:|---:|---|
+| None (control) | 0.556 (0.77 / 0.43) | 0.95x | 0 / 8 | 0 / 8 | 0 / 8 | none, no false alarms |
+| All amounts 3x larger | **0.143** (0.10 / 0.29) | 5.0x | 0 / 8 | 3 / 8 | 0 / 8 | after 6 h |
+| 40% of payments in an unseen format | 0.508 (0.83 / 0.37) | 0.75x | 0 / 8 | 0 / 8 | 8 / 8 | immediately |
+| 30% of payers become brand-new accounts | **0.104** (0.06 / 0.41) | 11.5x | 8 / 8 | 0 / 8 | 0 / 8 | immediately |
+
+What this says:
+- **The score alone is not enough.** Score PSI caught one of three shifts. Tripling amounts cut F1 from 0.56 to 0.14 and the score PSI stayed under the alarm line, because 99.8% of transactions are legitimate and barely move; only the rare, high-score tail does. That is why the input monitors exist.
+- **Together the monitors flagged all three shifts, with no alarm in the control** (0 of 10 windows).
+- **Amount drift is the weakest signal.** Log-amount PSI crossed 0.25 in only 3 of 8 windows (it crossed the 0.10 warning level in 7 of 8, but one control window also reached 0.13). Amounts are heavy-tailed, so a 3x shift moves few values across a bin edge. The alert-rate ratio (5x) was the clearer signal here, but it is noisy per window (0.3x to 3.1x in the control), so it is shown for reading, not alarmed on.
+- **Per-feature PSI against validation is not usable as an alarm.** Age and weekday features "drift" enormously in the control run (PSI 6 to 9) because accounts age and the calendar moves on. The experiment reports feature PSI *above the control's* instead.
+
+Caveats: one synthetic perturbation per type, one perturbation seed, one dataset, and 6-hour windows over only ~2.5 busy days, so the counts are small. The shifts are my own constructions, not observed real-world drift. Replaying a slice from the middle of the stream makes the score PSI read high even when nothing changed, because those accounts have no history in Redis; the input monitors do not have that problem. Reproduce with `ringbreaker drift --raw data/raw/HI-Small_Trans.csv --features data/processed/HI-Small_Trans.features.parquet`; results are in `reports/drift_HI-Small.json`.
+
 ## 🚧 Currently working on
 
 | Status | Work | Detail |
@@ -215,7 +235,7 @@ for all 17 chains, all 13 cycles, and 13 of 15 scatter-gathers.
 | ✅ done | **A dataset quirk in the HI-Small test period** | Normal traffic nearly stops after 10 Sep while laundering carries on. Metrics are now reported separately for the busy period and the tail (see above) |
 | ⬜ next | LI-Small and the Medium/Large sets | Check that conclusions hold on lower-laundering-rate data |
 | ✅ done | **Grafana dashboard** | Provisioned Prometheus + Grafana profile in `docker-compose.yml`, config in `monitoring/` |
-| ⬜ next | Drift experiments | Simulate a shift in the transaction stream and check that the alert-fraction and score panels show it |
+| ✅ done | **Drift experiments** | Label-free monitors in the worker, four dashboard panels, and a perturbation experiment on the test stream (section above). Not done: automatic retraining or alert routing |
 | ⬜ next | Live feed into the console | Console currently reads a precomputed case file |
 
 ## 🧭 Scope
@@ -262,6 +282,7 @@ Everything runs on a 14 GB laptop. The Redis and API tests need a Redis at `REDI
 | Redis feature store (Lua), model bundle, FastAPI service, Kafka worker, replay | `store.py`, `model.py`, `service.py`, `worker.py`, `replay.py` |
 | Ring mining, TreeSHAP reasons, console | `rings.py`, `ring_run.py`, `explain.py`, `console.py`, `static/` |
 | Seeds and confidence intervals | `multiseed.py`, `stats.py` |
+| Drift monitoring and experiment | `drift.py`, `monitoring/` |
 
 Plus `docker-compose.yml`, `Dockerfile`, `scripts/` and `tests/` (about 3,000 lines of source, about 550 of tests).
 </details>
