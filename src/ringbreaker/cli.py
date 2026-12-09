@@ -79,6 +79,14 @@ def main(argv: list[str] | None = None) -> None:
     ag.add_argument("--out", default="reports/multiseed_HI-Small.json")
     ag.add_argument("--n-boot", type=int, default=1000)
 
+    dr = sub.add_parser("drift", help="perturb the test stream and check the label-free drift monitor notices")
+    dr.add_argument("--raw", required=True)
+    dr.add_argument("--features", required=True)
+    dr.add_argument("--model-dir", default="reports")
+    dr.add_argument("--out", default="reports/drift_HI-Small.json")
+    dr.add_argument("--onset-days", type=int, default=3, help="days after the test start when the shift begins")
+    dr.add_argument("--scenarios", nargs="+", default=None)
+
     args = parser.parse_args(argv)
     if args.cmd == "simulate":
         t0 = time.perf_counter()
@@ -123,6 +131,12 @@ def main(argv: list[str] | None = None) -> None:
         from .multiseed import aggregate
 
         aggregate(args.features, args.lgbm_dir, args.gnn_dirs, args.seeds, args.out, args.n_boot)
+        print(f"wrote {args.out}")
+    elif args.cmd == "drift":
+        from .drift import run_experiment
+
+        run_experiment(args.raw, args.features, args.model_dir, args.out, onset_days=args.onset_days,
+                       scenarios=args.scenarios)
         print(f"wrote {args.out}")
     elif args.cmd == "replay":
 
