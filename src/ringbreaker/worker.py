@@ -108,7 +108,12 @@ class Worker:
             t_in = m.timestamp()[1] / 1e3 if m.timestamp()[0] != 0 else None  # 0 = no timestamp available
             self.producer.produce(self.score_topic, out, key=e["txn_id"], on_delivery=self._delivered(t_in))
             if alert:
-                self.producer.produce(self.alert_topic, out, key=e["txn_id"])
+                # alerts also carry the transaction itself so a consumer (the console's live view) can
+                # group them into rings without a second lookup
+                full = json.dumps({"txn_id": e["txn_id"], "score": float(s), "alert": True, "model": self.model.name,
+                                   "ts": e["ts"].isoformat(), "src": str(e["src"]), "dst": str(e["dst"]),
+                                   "amount": e["amount"], "fmt": e["fmt"]})
+                self.producer.produce(self.alert_topic, full, key=e["txn_id"])
                 ALERTS.inc()
         self.producer.poll(0)
         TXNS.inc(len(events))

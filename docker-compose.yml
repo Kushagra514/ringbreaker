@@ -2,6 +2,7 @@
 #   docker compose up -d --build
 #   docker compose run --rm replay --raw /data/HI-Small_Trans.csv --rate 2000 --limit 100000
 #   docker compose --profile monitoring up -d     # Prometheus :9090, Grafana :3000 (dashboard: RingBreaker)
+#   docker compose --profile console up -d        # investigator console :8001 with live alert clusters
 # Models are read from ./reports (B2_lgbm_graph.txt + .meta.json, produced by `ringbreaker baselines`).
 name: ringbreaker
 
@@ -94,3 +95,12 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     profiles: ["monitoring"]
     depends_on: [prometheus]
+
+  # ---- optional investigator console with a live view of the `alerts` topic: `--profile console`
+  console:
+    image: ringbreaker:local
+    command: ["ringbreaker", "console", "--host", "0.0.0.0", "--port", "8001", "--live-brokers", "redpanda:9092", "--live-from-start"]
+    ports: ["127.0.0.1:8001:8001"]
+    profiles: ["console"]
+    depends_on:
+      topics: {condition: service_completed_successfully}

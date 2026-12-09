@@ -20,11 +20,15 @@ select{background:var(--panel);color:var(--tx);border:1px solid var(--line);bord
 .tx .r{display:flex;justify-content:space-between}.s{font-variant-numeric:tabular-nums;font-weight:600}
 .why{margin:4px 0 0;padding-left:0;list-style:none}.why li{display:flex;gap:6px;color:#b9c3cf;font-size:12px}.why li i{flex:none;margin-top:5px;height:6px;border-radius:3px;background:var(--hi)}
 .gt{font-size:10px;padding:0 5px;border-radius:3px;margin-left:5px}.gt.pos{background:#4a2420;color:var(--hi)}.gt.neg{background:#1f3a31;color:var(--ok)}
+#queue .tools[hidden]{display:none}.mode{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}.mode button{background:var(--panel);color:var(--mu);border:0;padding:3px 10px;cursor:pointer;font:inherit}
+.mode button.on{background:#22304a;color:var(--ac)}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:5px;animation:p 1.6s infinite}
+@keyframes p{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.dot{animation:none}}.empty{padding:18px 14px;color:var(--mu)}
 .legend{padding:6px 14px;display:flex;gap:14px;border-top:1px solid var(--line);color:var(--mu);font-size:12px}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 </style></head><body>
 <header><h1>RingBreaker · investigator console</h1><span id="hdr"></span></header>
-<section id="queue"><div class="tools">
+<section id="queue"><div class="tools" id="modebar" hidden><div class="mode"><button id="m-rings" class="on">Rings</button><button id="m-live">Live</button></div><span class="mu" id="live-status" style="align-self:center"></span></div>
+<div class="tools" id="tools">
  <select id="shape"><option value="">all shapes</option></select>
  <select id="sort"><option value="score">sort: risk</option><option value="amount">sort: amount</option><option value="size">sort: size</option><option value="time">sort: time</option></select>
  <span class="mu" id="count" style="margin-left:auto;align-self:center"></span></div><div id="list"></div></section>
@@ -34,13 +38,15 @@ select{background:var(--panel);color:var(--tx);border:1px solid var(--line);bord
 <section id="detail"><h3>Transactions, in time order</h3><div id="txs"></div></section>
 <script>
 const $=s=>document.querySelector(s), fmt=n=>n.toLocaleString(undefined,{maximumFractionDigits:0});
-let cur=null;
+let cur=null,mode='rings',liveTimer=null,liveEdges=-1;
 async function j(u){const r=await fetch(u);return r.json()}
 async function init(){
-  const s=await j('/api/summary');
-  $('#hdr').textContent=`${s.dataset} · ${s.n_rings} rings · edge≥${s.params.edge_threshold.toFixed(2)}, link ≤${s.params.delta_h}h, ≥${s.params.min_edges} txns`;
+  const s=await j('/api/summary'), ls=await j('/api/live/status');
+  if(ls.enabled){$('#modebar').hidden=false;$('#m-rings').onclick=()=>setMode('rings');$('#m-live').onclick=()=>setMode('live');
+    if(!s.n_rings)setMode('live');}
+  $('#hdr').textContent=s.n_rings===0?'live alerts only':`${s.dataset} · ${s.n_rings} rings · edge≥${s.params.edge_threshold.toFixed(2)}, link ≤${s.params.delta_h}h, ≥${s.params.min_edges} txns`;
   Object.entries(s.shapes).forEach(([k,v])=>{const o=document.createElement('option');o.value=k;o.textContent=`${k} (${v})`;$('#shape').append(o)});
-  $('#shape').onchange=$('#sort').onchange=loadList; loadList();
+  $('#shape').onchange=$('#sort').onchange=loadList; if(mode==='rings')loadList();
 }
 async function loadList(){
   const d=await j(`/api/rings?shape=${encodeURIComponent($('#shape').value)}&sort=${$('#sort').value}&limit=500`);
@@ -51,17 +57,44 @@ async function loadList(){
    <div class="bar"><i style="width:${Math.min(100,r.top3_score*100)}%"></i></div></div>`).join('');
   document.querySelectorAll('.item').forEach(e=>e.onclick=()=>open(+e.dataset.id));
 }
+function setMode(m){
+  mode=m;cur=null;liveEdges=-1;clearInterval(liveTimer);
+  $('#m-rings').classList.toggle('on',m==='rings');$('#m-live').classList.toggle('on',m==='live');
+  $('#tools').hidden=m==='live';$('#meta').textContent='Select a '+(m==='live'?'live cluster':'ring')+' from the queue.';
+  $('#svg').innerHTML='';$('#txs').innerHTML='';
+  if(m==='live'){loadLive();liveTimer=setInterval(loadLive,2000)}else loadList();
+}
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago'};
+async function loadLive(){
+  const [st,d]=await Promise.all([j('/api/live/status'),j('/api/live/clusters')]);
+  $('#live-status').innerHTML=`<i class="dot"></i>${st.alerts_seen} alerts seen${st.connected?'':' · not connected'}`;
+  $('#count').textContent=`${d.total} live clusters`;
+  $('#list').innerHTML=d.clusters.length?d.clusters.map(r=>`<div class="item ${cur===r.key?'sel':''}" data-key="${r.key}">
+   <div class="t"><b>Hub #${r.hub}</b><span class="badge">${r.shape}</span></div>
+   <div class="mu">${r.n_edges} alerts · ${r.n_accounts} accounts · ${fmt(r.total_amount)} · last ${r.end.replace('T',' ').slice(5,16)}</div>
+   <div class="bar"><i style="width:${Math.min(100,r.top3_score*100)}%"></i></div></div>`).join('')
+   :`<div class="empty">No clusters yet. Clusters appear when two or more alerts share an account within ${st.window_h} h (event time). ${st.buffered} alerts buffered.</div>`;
+  document.querySelectorAll('.item[data-key]').forEach(e=>e.onclick=()=>openLive(e.dataset.key));
+  if(cur!==null){const c=d.clusters.find(x=>x.key===cur);if(c&&c.n_edges!==liveEdges)openLive(cur,true)}
+}
+async function openLive(key,quiet){
+  cur=key;document.querySelectorAll('.item[data-key]').forEach(e=>e.classList.toggle('sel',e.dataset.key===key));
+  let r;try{r=await j('/api/live/clusters/'+encodeURIComponent(key));if(r.detail)throw 0}catch(e){$('#meta').textContent='That cluster has aged out of the window.';return}
+  liveEdges=r.n_edges;show(r,`Live cluster · hub #${r.hub}`);
+}
 function colour(s){const t=Math.min(1,s);return `hsl(${50-50*t},90%,${55-5*t}%)`}
 async function open(id){
   cur=id; document.querySelectorAll('.item').forEach(e=>e.classList.toggle('sel',+e.dataset.id==id));
-  const r=await j('/api/rings/'+id);
-  $('#meta').innerHTML=`<span><b>Ring ${r.id}</b> · ${r.shape}</span><span>${r.n_edges} txns</span><span>${r.n_accounts} accounts</span>
-   <span>${fmt(r.total_amount)} moved</span><span>${r.duration_h.toFixed(1)}h span</span><span>risk <b>${r.top3_score.toFixed(2)}</b></span>
+  show(await j('/api/rings/'+id),'Ring '+id);
+}
+function show(r,title){
+  $('#meta').innerHTML=`<span><b>${title}</b> · ${r.shape}</span><span>${r.n_edges} txns</span><span>${r.n_accounts} accounts</span>
+   <span>${fmt(r.total_amount)} moved</span><span>${r.duration_h.toFixed(1)}h span</span><span>risk <b>${r.top3_score.toFixed(2)}</b></span>${r.live?'<span>scores only: live alerts carry no per-transaction reasons</span>':''}
    <span>longest chain ${r.longest_path}</span>${r.cycles.length?`<span>cycle: ${r.cycles[0].map(a=>'#'+a).join(' → ')} → #${r.cycles[0][0]}</span>`:''}`;
   $('#txs').innerHTML=r.edges.map((e,i)=>`<div class="tx" data-i="${i}"><div class="r"><span>#${e.src} → #${e.dst}
-   <span class="gt ${e.label?'pos':'neg'}">${e.label?'laundering':'legit'}</span></span><span class="s" style="color:${colour(e.score)}">${e.score.toFixed(2)}</span></div>
+   ${e.label===undefined?'':`<span class="gt ${e.label?'pos':'neg'}">${e.label?'laundering':'legit'}</span>`}</span><span class="s" style="color:${colour(e.score)}">${e.score.toFixed(2)}</span></div>
    <div class="mu">${e.ts.replace('T',' ').slice(0,16)} · ${fmt(e.amount)}</div>
-   <ul class="why">${e.reasons.map(x=>`<li><i style="width:${Math.min(40,x.contribution*10)}px"></i>${x.text}</li>`).join('')}</ul></div>`).join('');
+   <ul class="why">${(e.reasons||[]).map(x=>`<li><i style="width:${Math.min(40,x.contribution*10)}px"></i>${x.text}</li>`).join('')}</ul></div>`).join('');
   document.querySelectorAll('.tx').forEach(e=>e.onclick=()=>hl(+e.dataset.i,r));
   draw(r);
 }

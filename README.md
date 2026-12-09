@@ -191,6 +191,8 @@ Optional dashboards: `docker compose --profile monitoring up -d` adds Prometheus
 `ringbreaker rings` groups suspicious transactions into rings, classifies their shape, explains each
 transaction with exact TreeSHAP reasons and writes case files; `ringbreaker console` serves them.
 
+**Live view.** With the streaming stack running, `docker compose --profile console up -d` serves the console on `:8001` with a **Live** tab: the worker's `alerts` topic is consumed (without committing offsets) and alerts that share accounts within a 24-hour event-time window are grouped into emerging rings with the same graph and transaction view. Alerts now carry the transaction (time, accounts, amount) so no lookup is needed. Replaying the first 700,000 HI-Small transactions produced 46 alerts and 5 clusters (fan-outs and small groups). `ringbreaker console --live-brokers localhost:19092` does the same outside Docker, with or without `--cases`.
+
 | Test split | Alerts | Rings to review | Edge F1: alerts → ring-flagged | Precision | Recall | Rings mostly laundering |
 |---|---:|---:|---:|---:|---:|---:|
 | IBM AMLworld HI-Small (F1, precision, recall: mean of 5 seeds; alerts, rings: seed 7) | 1,137 | 151 | 0.672 → **0.723** | 0.876 → 0.912 | 0.545 → 0.598 | 90% |
@@ -236,7 +238,7 @@ Caveats: one synthetic perturbation per type, one perturbation seed, one dataset
 | ⬜ next | LI-Small and the Medium/Large sets | Check that conclusions hold on lower-laundering-rate data |
 | ✅ done | **Grafana dashboard** | Provisioned Prometheus + Grafana profile in `docker-compose.yml`, config in `monitoring/` |
 | ✅ done | **Drift experiments** | Label-free monitors in the worker, four dashboard panels, and a perturbation experiment on the test stream (section above). Not done: automatic retraining or alert routing |
-| ⬜ next | Live feed into the console | Console currently reads a precomputed case file |
+| ✅ done | **Live feed into the console** | A Live tab groups the worker's alerts into emerging rings as they stream in (`live.py`). Not done: live clusters show scores only, with no per-transaction reasons |
 
 ## 🧭 Scope
 | In scope | Out of scope |
@@ -297,7 +299,7 @@ Plus `docker-compose.yml`, `Dockerfile`, `scripts/` and `tests/` (about 3,000 li
 - Only the LightGBM model is served online; the GNN needs neighbour sampling at request time and is not wired into the stream.
 - Redpanda is the single-node dev container: the Compose file is a demo, not a production deployment (no auth, replication or persistence tuning).
 - Worker latency was measured at 2,000 txn/s once, before the Lua rewrite; the tail is not characterised.
-- The console is read-only over a precomputed case file: no live feed, case management or analyst feedback loop.
+- The console is read-only: no case management or analyst feedback loop. Its live view shows scores but no per-transaction reasons (the worker does not publish feature rows for TreeSHAP), groups alerts only by shared accounts in a time window, and was checked on a ~46-alert replay, not at volume.
 - The concurrent API handles requests in arrival order, so use the Kafka path when exact point-in-time parity matters.
 </details>
 

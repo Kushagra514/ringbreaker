@@ -62,7 +62,11 @@ def main(argv: list[str] | None = None) -> None:
     rg.add_argument("--top", type=int, default=300)
 
     con = sub.add_parser("console", help="serve the investigator console over a cases file")
-    con.add_argument("--cases", required=True)
+    con.add_argument("--cases", default=None, help="case file from `ringbreaker rings` (optional with --live-brokers)")
+    con.add_argument("--live-brokers", default=None, help="Kafka brokers: also show clusters of live alerts")
+    con.add_argument("--live-topic", default="alerts")
+    con.add_argument("--live-window-h", type=float, default=24.0, help="event-time window for grouping live alerts")
+    con.add_argument("--live-from-start", action="store_true", help="read the alerts topic from the beginning")
     con.add_argument("--host", default="127.0.0.1")
     con.add_argument("--port", type=int, default=8001)
 
@@ -117,12 +121,14 @@ def main(argv: list[str] | None = None) -> None:
 
         print(json.dumps(run(args.features, args.models, args.out, args.dataset, args.ops, top=args.top), indent=2))
     elif args.cmd == "console":
-        import os
-
         import uvicorn
 
-        os.environ["RINGS_CASES"] = args.cases
-        uvicorn.run("ringbreaker.console:app", host=args.host, port=args.port)
+        from .console import create_app
+        from .live import LiveFeed
+
+        feed = (LiveFeed(args.live_brokers, args.live_topic, args.live_window_h, from_start=args.live_from_start).start()
+                if args.live_brokers else None)
+        uvicorn.run(create_app(args.cases, feed), host=args.host, port=args.port)
     elif args.cmd == "seeds":
         from .multiseed import run_lgbm_seeds
 
