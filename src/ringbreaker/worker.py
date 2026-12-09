@@ -16,11 +16,13 @@ import os
 import signal
 import time
 from datetime import datetime
+from pathlib import Path
 
 import redis
 from confluent_kafka import Consumer, KafkaError, Producer
 from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
+from .drift import DriftMonitor, ScoreReference
 from .model import ModelBundle
 from .store import RedisFeatureStore
 
@@ -32,6 +34,11 @@ E2E_SECONDS = Histogram("rb_worker_e2e_seconds", "Message produced to `txns` -> 
                         buckets=(.005, .01, .02, .03, .04, .05, .075, .1, .15, .25, .5, 1, 2.5, 10))
 LAG = Gauge("rb_worker_lag_messages", "Messages behind the head of the topic")
 BAD = Counter("rb_worker_bad_messages_total", "Messages that could not be parsed or scored")
+# Label-free drift signals over the last ~5,000 transactions (see drift.py). NaN until enough have been seen.
+SCORE_PSI = Gauge("rb_worker_score_psi", "Population stability index of recent scores vs the validation reference")
+ALERT_RATIO = Gauge("rb_worker_alert_rate_ratio", "Recent alert rate / reference alert rate")
+AMOUNT_PSI = Gauge("rb_worker_amount_psi", "Population stability index of recent log-amounts vs the reference")
+UNSEEN_FMT = Gauge("rb_worker_unseen_format_share", "Share of recent payments in a format never seen in training")
 
 
 def parse_message(raw: bytes) -> dict:
@@ -54,6 +61,9 @@ class Worker:
         self.linger_s = float(env("BATCH_LINGER_MS", "5")) / 1e3
         self.commit_every_s = float(env("COMMIT_INTERVAL_S", "1.0"))
         self.model = ModelBundle(env("MODEL_DIR", "reports"), env("MODEL_NAME", "B2_lgbm_graph"))
+        ref_path = Path(env("MODEL_DIR", "reports")) / f"{self.model.name}.drift_ref.json"
+        self.drift = DriftMonitor(ScoreReference.load(ref_path)) if ref_path.exists() else None  # optional
+        self._last_drift = 0.0
         self.redis = redis.Redis.from_url(env("REDIS_URL", "redis://127.0.0.1:6379/0"), decode_responses=True)
         self.store = RedisFeatureStore(env("REDIS_NAMESPACE", "rb"))
         self.store.load(self.redis)
@@ -88,8 +98,10 @@ class Worker:
         if not events:
             return
         t0 = time.perf_counter()
-        scores = self.model.predict(self._features(events))
+        feats = self._features(events)
+        scores = self.model.predict(feats)
         BATCH_SECONDS.observe(time.perf_counter() - t0)
+        self._track_drift(scores, feats)
         for e, m, s in zip(events, sources, scores):
             alert = bool(s >= self.model.threshold)
             out = json.dumps({"txn_id": e["txn_id"], "score": float(s), "alert": alert, "model": self.model.name})
@@ -100,6 +112,19 @@ class Worker:
                 ALERTS.inc()
         self.producer.poll(0)
         TXNS.inc(len(events))
+
+    def _track_drift(self, scores, feats) -> None:
+        if self.drift is None:
+            return
+        self.drift.update(scores, feats)
+        now = time.time()
+        if now - self._last_drift >= 0.5:  # a histogram of 5,000 values twice a second is negligible
+            self._last_drift = now
+            st = self.drift.stats()
+            SCORE_PSI.set(st["psi"])
+            ALERT_RATIO.set(st["alert_rate_ratio"])
+            AMOUNT_PSI.set(st["amount_psi"])
+            UNSEEN_FMT.set(st["unseen_format_share"])
 
     @staticmethod
     def _delivered(t_in):

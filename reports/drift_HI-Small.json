@@ -1,0 +1,595 @@
+{
+  "onset": "2022-09-09 00:00:00",
+  "window_hours": 6,
+  "tail_from": "2022-09-11",
+  "thresholds": {
+    "warn": 0.1,
+    "alarm": 0.25
+  },
+  "reference": {
+    "alert_rate": 0.0006567533344755131,
+    "n": 1015602
+  },
+  "scenarios": {
+    "control": {
+      "description": "no perturbation (false-alarm check)",
+      "post_onset_busy": {
+        "rows": 862792,
+        "positives": 956,
+        "f1": 0.5563002680965147,
+        "precision": 0.7742537313432836,
+        "recall": 0.4341004184100418,
+        "psi": 0.05706621781742815,
+        "alert_rate_ratio": 0.9459243247850988
+      },
+      "pre_onset": {
+        "rows": 151982,
+        "psi": 0.00802945535226411
+      },
+      "first_alarm_window": null,
+      "hours_to_alarm": null,
+      "alarms_by_monitor_post_onset": {
+        "score_psi": "0/8",
+        "amount_psi": "0/8",
+        "unseen_format": "0/8"
+      },
+      "windows_in_alarm_post_onset": "0/8",
+      "windows_in_alarm_pre_onset": "0/2",
+      "top_feature_psi_over_control": [
+        {
+          "feature": "log_amount",
+          "psi_over_control": 0.0,
+          "psi": 0.0014808591206304498
+        },
+        {
+          "feature": "is_round_100",
+          "psi_over_control": 0.0,
+          "psi": 0.0
+        },
+        {
+          "feature": "hour",
+          "psi_over_control": 0.0,
+          "psi": 0.015788316053529716
+        },
+        {
+          "feature": "weekday",
+          "psi_over_control": 0.0,
+          "psi": 6.290454360642516
+        },
+        {
+          "feature": "same_bank",
+          "psi_over_control": 0.0,
+          "psi": 0.00023761087763072986
+        }
+      ],
+      "windows": [
+        {
+          "window": "2022-09-08T12",
+          "n": 35285,
+          "psi": 0.009668447898071891,
+          "amount_psi": 0.004110941325639207,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 1.6829538185420538,
+          "post_onset": false
+        },
+        {
+          "window": "2022-09-08T18",
+          "n": 116697,
+          "psi": 0.008070786354147923,
+          "amount_psi": 0.0024578508046579624,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 0.7567736736274655,
+          "post_onset": false
+        },
+        {
+          "window": "2022-09-09T00",
+          "n": 174586,
+          "psi": 0.08054752901395772,
+          "amount_psi": 0.007121957020957357,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 0.3401362393734685,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-09T06",
+          "n": 160460,
+          "psi": 0.06598758720872389,
+          "amount_psi": 0.0134179797886378,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 0.5503752797663239,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-09T12",
+          "n": 160254,
+          "psi": 0.0876986450547744,
+          "amount_psi": 0.012755755925890157,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 0.9976498328393929,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-09T18",
+          "n": 159167,
+          "psi": 0.0549468760346853,
+          "amount_psi": 0.014724267690665038,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 0.516581016634495,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T00",
+          "n": 63704,
+          "psi": 0.048844474141712654,
+          "amount_psi": 0.1323016724572456,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 1.1711892860552016,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T06",
+          "n": 48846,
+          "psi": 0.03763041043115342,
+          "amount_psi": 0.002312806146097583,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 2.431438622906947,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T12",
+          "n": 47612,
+          "psi": 0.052670523049928974,
+          "amount_psi": 0.0021777160186234852,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 3.1020802083206065,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T18",
+          "n": 48163,
+          "psi": 0.06312952622795936,
+          "amount_psi": 0.0035463192074202967,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 1.770403297821637,
+          "post_onset": true
+        }
+      ],
+      "seconds": 47.8
+    },
+    "amount_x3": {
+      "description": "all payments 3x larger from the onset",
+      "post_onset_busy": {
+        "rows": 862792,
+        "positives": 956,
+        "f1": 0.14308258811152025,
+        "precision": 0.09557273366127898,
+        "recall": 0.28451882845188287,
+        "psi": 0.09290805480039309,
+        "alert_rate_ratio": 5.02257579913879
+      },
+      "pre_onset": {
+        "rows": 151982,
+        "psi": 0.00802945535226411
+      },
+      "first_alarm_window": "2022-09-09T06",
+      "hours_to_alarm": 6,
+      "alarms_by_monitor_post_onset": {
+        "score_psi": "0/8",
+        "amount_psi": "3/8",
+        "unseen_format": "0/8"
+      },
+      "windows_in_alarm_post_onset": "3/8",
+      "windows_in_alarm_pre_onset": "0/2",
+      "top_feature_psi_over_control": [
+        {
+          "feature": "amount_vs_src_avg_out_7d",
+          "psi_over_control": 0.47639784483912684,
+          "psi": 0.7512547879195219
+        },
+        {
+          "feature": "log_amount",
+          "psi_over_control": 0.21984256795980975,
+          "psi": 0.2213234270804402
+        },
+        {
+          "feature": "src_out_sum_24h",
+          "psi_over_control": 0.13709962279778862,
+          "psi": 0.23722300320265988
+        },
+        {
+          "feature": "src_in_sum_24h",
+          "psi_over_control": 0.110429193661569,
+          "psi": 0.15151795891009678
+        },
+        {
+          "feature": "dst_in_sum_1h",
+          "psi_over_control": 0.10623961963650339,
+          "psi": 0.11454715708388527
+        }
+      ],
+      "windows": [
+        {
+          "window": "2022-09-08T12",
+          "n": 35285,
+          "psi": 0.009668447898071891,
+          "amount_psi": 0.004110941325639207,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 1.6829538185420538,
+          "post_onset": false
+        },
+        {
+          "window": "2022-09-08T18",
+          "n": 116697,
+          "psi": 0.008070786354147923,
+          "amount_psi": 0.0024578508046579624,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 0.7567736736274655,
+          "post_onset": false
+        },
+        {
+          "window": "2022-09-09T00",
+          "n": 174586,
+          "psi": 0.10105527578504299,
+          "amount_psi": 0.16535699918152644,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 2.093146088452114,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-09T06",
+          "n": 160460,
+          "psi": 0.09437389914630268,
+          "amount_psi": 0.31552656804315343,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 3.311740907559432,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-09T12",
+          "n": 160254,
+          "psi": 0.13994363802490065,
+          "amount_psi": 0.3088802005153358,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 3.914587915522189,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-09T18",
+          "n": 159167,
+          "psi": 0.1122731922713881,
+          "amount_psi": 0.31654327494106294,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 3.826526049144407,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T00",
+          "n": 63704,
+          "psi": 0.11000670844951443,
+          "amount_psi": 0.033915563555403205,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 7.600779448276615,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T06",
+          "n": 48846,
+          "psi": 0.05148376278898166,
+          "amount_psi": 0.22482497884083044,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 11.845470214162049,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T12",
+          "n": 47612,
+          "psi": 0.08091110525598122,
+          "amount_psi": 0.2126396979013485,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 12.824063541614054,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T18",
+          "n": 48163,
+          "psi": 0.07365129055794137,
+          "amount_psi": 0.19411751566165159,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 10.9385632329694,
+          "post_onset": true
+        }
+      ],
+      "seconds": 47.6
+    },
+    "new_format": {
+      "description": "40% of payments use an unseen payment format",
+      "post_onset_busy": {
+        "rows": 862792,
+        "positives": 956,
+        "f1": 0.5076142131979695,
+        "precision": 0.8274231678486997,
+        "recall": 0.36610878661087864,
+        "psi": 0.04046783412014451,
+        "alert_rate_ratio": 0.7465037115374941
+      },
+      "pre_onset": {
+        "rows": 151982,
+        "psi": 0.00802945535226411
+      },
+      "first_alarm_window": "2022-09-09T00",
+      "hours_to_alarm": 0,
+      "alarms_by_monitor_post_onset": {
+        "score_psi": "0/8",
+        "amount_psi": "0/8",
+        "unseen_format": "8/8"
+      },
+      "windows_in_alarm_post_onset": "8/8",
+      "windows_in_alarm_pre_onset": "0/2",
+      "top_feature_psi_over_control": [
+        {
+          "feature": "fmt",
+          "psi_over_control": 1.1173813825985404,
+          "psi": 1.119440302220723
+        },
+        {
+          "feature": "log_amount",
+          "psi_over_control": 0.0,
+          "psi": 0.0014808591206304498
+        },
+        {
+          "feature": "is_round_100",
+          "psi_over_control": 0.0,
+          "psi": 0.0
+        },
+        {
+          "feature": "hour",
+          "psi_over_control": 0.0,
+          "psi": 0.015788316053529716
+        },
+        {
+          "feature": "weekday",
+          "psi_over_control": 0.0,
+          "psi": 6.290454360642516
+        }
+      ],
+      "windows": [
+        {
+          "window": "2022-09-08T12",
+          "n": 35285,
+          "psi": 0.009668447898071891,
+          "amount_psi": 0.004110941325639207,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 1.6829538185420538,
+          "post_onset": false
+        },
+        {
+          "window": "2022-09-08T18",
+          "n": 116697,
+          "psi": 0.008070786354147923,
+          "amount_psi": 0.0024578508046579624,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 0.7567736736274655,
+          "post_onset": false
+        },
+        {
+          "window": "2022-09-09T00",
+          "n": 174586,
+          "psi": 0.06786518556224744,
+          "amount_psi": 0.007121957020957357,
+          "unseen_format_share": 0.4013609338664039,
+          "alert_rate_ratio": 0.24420037698607994,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-09T06",
+          "n": 160460,
+          "psi": 0.044809479873672384,
+          "amount_psi": 0.0134179797886378,
+          "unseen_format_share": 0.39996883958618973,
+          "alert_rate_ratio": 0.39854761638251046,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-09T12",
+          "n": 160254,
+          "psi": 0.07003752058828226,
+          "amount_psi": 0.012755755925890157,
+          "unseen_format_share": 0.40172476194041956,
+          "alert_rate_ratio": 0.7981198662715144,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-09T18",
+          "n": 159167,
+          "psi": 0.04446866771199715,
+          "amount_psi": 0.014724267690665038,
+          "unseen_format_share": 0.39926617954726795,
+          "alert_rate_ratio": 0.42091786540588483,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T00",
+          "n": 63704,
+          "psi": 0.03799737487898865,
+          "amount_psi": 0.1323016724572456,
+          "unseen_format_share": 0.3989074469421072,
+          "alert_rate_ratio": 1.0755819973976342,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T06",
+          "n": 48846,
+          "psi": 0.028717918890844712,
+          "amount_psi": 0.002312806146097583,
+          "unseen_format_share": 0.40396347705032143,
+          "alert_rate_ratio": 2.026198852422456,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T12",
+          "n": 47612,
+          "psi": 0.039695368934361444,
+          "amount_psi": 0.0021777160186234852,
+          "unseen_format_share": 0.4032806855414601,
+          "alert_rate_ratio": 2.4944562499897662,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T18",
+          "n": 48163,
+          "psi": 0.05215489434409309,
+          "amount_psi": 0.0035463192074202967,
+          "unseen_format_share": 0.4000166102609887,
+          "alert_rate_ratio": 1.1697307503464387,
+          "post_onset": true
+        }
+      ],
+      "seconds": 51.0
+    },
+    "account_churn": {
+      "description": "30% of payers become brand-new accounts",
+      "post_onset_busy": {
+        "rows": 862792,
+        "positives": 956,
+        "f1": 0.10447561790247162,
+        "precision": 0.05988665951906877,
+        "recall": 0.4089958158995816,
+        "psi": 0.4157024055443971,
+        "alert_rate_ratio": 11.52227596366028
+      },
+      "pre_onset": {
+        "rows": 151982,
+        "psi": 0.00802945535226411
+      },
+      "first_alarm_window": "2022-09-09T00",
+      "hours_to_alarm": 0,
+      "alarms_by_monitor_post_onset": {
+        "score_psi": "8/8",
+        "amount_psi": "0/8",
+        "unseen_format": "0/8"
+      },
+      "windows_in_alarm_post_onset": "8/8",
+      "windows_in_alarm_pre_onset": "0/2",
+      "top_feature_psi_over_control": [
+        {
+          "feature": "amount_vs_src_avg_out_7d",
+          "psi_over_control": 1.1799236951745817,
+          "psi": 1.4547806382549768
+        },
+        {
+          "feature": "src_in_cnt_7d",
+          "psi_over_control": 0.9183362120024463,
+          "psi": 1.4667610142667369
+        },
+        {
+          "feature": "src_out_uniq_7d",
+          "psi_over_control": 0.7650592633266652,
+          "psi": 1.3311090232728813
+        },
+        {
+          "feature": "src_out_cnt_24h",
+          "psi_over_control": 0.6789603231703331,
+          "psi": 0.776767060256738
+        },
+        {
+          "feature": "src_out_cnt_7d",
+          "psi_over_control": 0.6636259310763865,
+          "psi": 0.8303665103104405
+        }
+      ],
+      "windows": [
+        {
+          "window": "2022-09-08T12",
+          "n": 35285,
+          "psi": 0.009668447898071891,
+          "amount_psi": 0.004110941325639207,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 1.6829538185420538,
+          "post_onset": false
+        },
+        {
+          "window": "2022-09-08T18",
+          "n": 116697,
+          "psi": 0.008070786354147923,
+          "amount_psi": 0.0024578508046579624,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 0.7567736736274655,
+          "post_onset": false
+        },
+        {
+          "window": "2022-09-09T00",
+          "n": 174586,
+          "psi": 0.33246190818666366,
+          "amount_psi": 0.007121957020957357,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 10.518059094471871,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-09T06",
+          "n": 160460,
+          "psi": 0.39125254129053144,
+          "amount_psi": 0.0134179797886378,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 12.706077579432892,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-09T12",
+          "n": 160254,
+          "psi": 0.47716053732945096,
+          "amount_psi": 0.012755755925890157,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 12.53238218585866,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-09T18",
+          "n": 159167,
+          "psi": 0.4502781945346196,
+          "amount_psi": 0.014724267690665038,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 7.691317358780259,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T00",
+          "n": 63704,
+          "psi": 0.4158281796449584,
+          "amount_psi": 0.1323016724572456,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 12.883082146607217,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T06",
+          "n": 48846,
+          "psi": 0.4489721579559363,
+          "amount_psi": 0.002312806146097583,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 19.38916440318104,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T12",
+          "n": 47612,
+          "psi": 0.5111816380921282,
+          "amount_psi": 0.0021777160186234852,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 15.094658333271404,
+          "post_onset": true
+        },
+        {
+          "window": "2022-09-10T18",
+          "n": 48163,
+          "psi": 0.5570139752520371,
+          "amount_psi": 0.0035463192074202967,
+          "unseen_format_share": 0.0,
+          "alert_rate_ratio": 7.20807056970238,
+          "post_onset": true
+        }
+      ],
+      "seconds": 55.6
+    }
+  }
+}

@@ -84,7 +84,7 @@ def main(argv: list[str] | None = None) -> None:
     dr.add_argument("--features", required=True)
     dr.add_argument("--model-dir", default="reports")
     dr.add_argument("--out", default="reports/drift_HI-Small.json")
-    dr.add_argument("--onset-days", type=int, default=3, help="days after the test start when the shift begins")
+    dr.add_argument("--onset-hours", type=int, default=0, help="hours after the first midnight of the test period when the shift begins")
     dr.add_argument("--scenarios", nargs="+", default=None)
 
     args = parser.parse_args(argv)
@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "drift":
         from .drift import run_experiment
 
-        run_experiment(args.raw, args.features, args.model_dir, args.out, onset_days=args.onset_days,
+        run_experiment(args.raw, args.features, args.model_dir, args.out, onset_hours=args.onset_hours,
                        scenarios=args.scenarios)
         print(f"wrote {args.out}")
     elif args.cmd == "replay":
