@@ -14,7 +14,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/Kushagra514/ringbreaker/ci.yml?branch=main&style=for-the-badge&label=tests)](https://github.com/Kushagra514/ringbreaker/actions)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=for-the-badge)](LICENSE)
 
-**[Results](#-results-at-a-glance) · [Architecture](#-architecture) · [What is hard here](#-what-is-technically-interesting) · [Streaming](#-streaming-service) · [Rings & console](#-ring-mining-and-investigator-console) · [Now](#-currently-working-on) · [Scope](#-scope) · [Reproduce](#-reproduce)**
+**[Results](#-results-at-a-glance) · [Architecture](#-architecture) · [What is hard here](#-what-is-technically-interesting) · [Streaming](#-streaming-service) · [Rings & console](#-ring-mining-and-investigator-console) · [Scope](#-scope) · [Reproduce](#-reproduce)**
 
 </div>
 
@@ -244,18 +244,6 @@ What this says:
 
 Caveats: one synthetic perturbation per type, one perturbation seed, one dataset, and 6-hour windows over only ~2.5 busy days, so the counts are small. The shifts are my own constructions, not observed real-world drift. Replaying a slice from the middle of the stream makes the score PSI read high even when nothing changed, because those accounts have no history in Redis; the input monitors do not have that problem. Reproduce with `ringbreaker drift --raw data/raw/HI-Small_Trans.csv --features data/processed/HI-Small_Trans.features.parquet`; results are in `reports/drift_HI-Small.json`.
 
-## 🚧 Currently working on
-
-| Status | Work | Detail |
-|---|---|---|
-| ✅ done | **Multi-seed confidence intervals** | 5 seeds for LightGBM, GNN and hybrid, plus a paired block bootstrap over the test period (`ringbreaker seeds`, `ringbreaker ci`). Results are in the tables above; raw output is `reports/multiseed_HI-Small.json` |
-| ✅ done | **A dataset quirk in the HI-Small test period** | Normal traffic nearly stops after 10 Sep while laundering carries on. Metrics are now reported separately for the busy period and the tail (see above) |
-| 🟡 partly done | **LI-Small** | LightGBM, rings and intervals done (section above). GNN and hybrid not run (GPU driver down) |
-| ⬜ blocked | **HI-Medium (31.9M transactions)** | Does not fit in 14 GB RAM: the pipeline is in-memory, and measured peaks on LI-Small (3.8 GB to load, 7.5 GB to build features for 6.9M rows) scale to roughly 17 GB and 34 GB here; it was OOM-killed at a 9 GB cap while loading. Needs account-sharded feature building plus out-of-core or negative-subsampled training, or a 64 GB machine. A slice small enough to fit (under 4 days) would starve the 7-day features, so none was run |
-| ✅ done | **Grafana dashboard** | Provisioned Prometheus + Grafana profile in `docker-compose.yml`, config in `monitoring/` |
-| ✅ done | **Drift experiments** | Label-free monitors in the worker, four dashboard panels, and a perturbation experiment on the test stream (section above). Not done: automatic retraining or alert routing |
-| ✅ done | **Live feed into the console** | A Live tab groups the worker's alerts into emerging rings as they stream in (`live.py`). Not done: live clusters show scores only, with no per-transaction reasons |
-
 ## 🧭 Scope
 | In scope | Out of scope |
 |---|---|
@@ -264,15 +252,9 @@ Caveats: one synthetic perturbation per type, one perturbation seed, one dataset
 | Investigator tooling: ring queue, graph, per-transaction reasons | Case management, analyst feedback loops, model governance |
 | Honest evaluation: temporal splits, seeds, confidence intervals, caveats | Production hardening: auth, HA, multi-partition scale-out, GNN online serving |
 
-## 🧩 Part of a series
-RingBreaker is the first of three industry-style ML systems projects, each built end to end rather
-than as a notebook.
-
-| Project | Problem | Planned scope | Status |
-|---|---|---|---|
-| **RingBreaker** (this repo) | Real-time laundering-ring detection on payment graphs | Features, causal GNN, streaming service, ring mining, console | ✅ built, hardening |
-| **Downshift** | Serving LLM quality at small-model cost | Distil a large model into a small one, then a conformal-prediction cascade that defers to the big model only when the small one is uncertain, with cost/latency/quality curves | ⬜ planned |
-| **Encore** | Recommendation at industry scale | Multi-stage retrieval → ranking → re-ranking plus a generative (Semantic-ID) recommender, evaluated on Yandex Yambda | ⬜ planned |
+**Known limits.** HI-Medium (31.9M transactions) does not fit in 14 GB of RAM with the in-memory pipeline
+(it was OOM-killed at a 9 GB cap while loading); it needs account-sharded feature building or a bigger machine.
+On LI-Small only LightGBM and ring mining were run, not the GNN or hybrid.
 
 ## 🔁 Reproduce
 ```bash
