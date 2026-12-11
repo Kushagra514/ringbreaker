@@ -90,18 +90,22 @@ whole graph including later transactions, and uses different splits. Ours only e
 </details>
 
 ### Does it hold on LI-Small, which has fewer laundering cases?
-LI-Small is the same simulator with a lower laundering rate: 6.92M transactions, **0.052% laundering** (HI-Small is 0.177%), and only 925 positives in the temporal test split. Same pipeline, same 60/20/20 split, same 5 seeds for LightGBM and ring mining. **The GNN and hybrid were not run on it**: the machine's GPU driver stopped working after a kernel update, and 20 epochs plus out-of-fold models on CPU were not practical.
+LI-Small is the same simulator with a lower laundering rate: 6.92M transactions, **0.052% laundering** (HI-Small is 0.177%), and only 925 positives in the temporal test split. Same pipeline, same 60/20/20 split, same 5 seeds for LightGBM, the GNN, the hybrids and ring mining (GNN: 20 epochs on an RTX 3050 laptop GPU, about 55 minutes per seed).
 
 | Mean of 5 seeds | HI-Small F1 | LI-Small F1 | LI-Small busy period / tail |
 |---|---:|---:|---:|
 | B1 LightGBM, velocity features | 0.499 | 0.182 ± 0.009 | 0.114 / 0.661 |
 | B2 LightGBM + graph features | 0.672 | 0.337 ± 0.015 | 0.245 / 0.756 |
+| M1 causal temporal GNN (alone) | 0.613 | 0.211 ± 0.013 | 0.141 / 0.800 |
+| M2c hybrid: B2 + percentile GNN score | 0.682 | 0.329 ± 0.022 | 0.234 / 0.774 |
 | B2 + ring mining | 0.723 | 0.378 ± 0.013 | 0.255 / 0.860 |
 
 - **The ordering holds, the level does not.** Graph features still add a clear gain over velocity features (+0.154 F1, 95% CI +0.128 to +0.184), but F1 roughly halves. Recall is the casualty: B2 finds about 22% of laundering transactions (precision 0.71), against 55% on HI-Small.
+- **The GNN falls further behind.** On HI-Small it trailed B2 by 0.057 F1; here by **0.124** (95% CI −0.160 to −0.096), with precision 0.19 against 0.71. It still has the best recall of the single models (0.25 vs 0.22) and is again strong on the tail, but with 0.05% positives it raises far too many false alarms in the busy period.
+- **The hybrid no longer helps.** M2c vs B2 is −0.007 F1 (95% CI −0.023 to +0.008) and costs 0.09 precision (CI −0.136 to −0.047). The small HI-Small gain (+0.010) does not carry over to the rarer-positive set, so the GNN score is not worth adding to the served model.
 - **Ring mining helps less than the headline suggests.** Overall F1 rises +0.043 (CI +0.015 to +0.074), and precision from 0.71 to 0.84, but nearly all of it is in the near-empty tail (0.756 to 0.860). In the busy period it is 0.245 to 0.255, a gain of about +0.01. Rings also do not cover more laundering operations than plain alerts do (operations at least half covered: 12.0% by alerts, 10.3% by rings, seed 7). What it does do is shrink the review queue, from 239 alerts to 47 rings, 70% of them mostly laundering.
 - **The intervals are wider.** Seed-to-seed spread for B2 is 0.015 F1 against 0.008 on HI-Small, and the test period holds few positives, so treat small differences as unresolved.
-- **Raw output:** `reports/li-small/multiseed_LI-Small.json`, `reports/rings_LI-Small.json`.
+- **Raw output:** `reports/li-small/multiseed_LI-Small.json` (5-seed bootstrap and paired differences), `reports/li-small/LI-Small_Trans.gnn.json` and `reports/li-small/seeds/s*/` (GNN runs), `reports/rings_LI-Small.json`.
 
 ## 🏗️ Architecture
 <img src="docs/architecture.svg" alt="Offline training, online streaming service and investigation pipeline" width="100%">
@@ -254,7 +258,7 @@ Caveats: one synthetic perturbation per type, one perturbation seed, one dataset
 
 **Known limits.** HI-Medium (31.9M transactions) does not fit in 14 GB of RAM with the in-memory pipeline
 (it was OOM-killed at a 9 GB cap while loading); it needs account-sharded feature building or a bigger machine.
-On LI-Small only LightGBM and ring mining were run, not the GNN or hybrid.
+On LI-Small (0.05% laundering) the GNN trails LightGBM by twice the HI-Small margin and the hybrid adds nothing.
 
 ## 🔁 Reproduce
 ```bash
@@ -292,7 +296,7 @@ Plus `docker-compose.yml`, `Dockerfile`, `scripts/` and `tests/` (about 3,000 li
 
 - **Five seeds, one dataset, one split.** Intervals cover seed variation and test-period sampling, not a different dataset or time split. The tail effect above inflates every overall F1.
 - The simulator's laundering is easier to separate than real data: use it for pipeline tests and ring-shape checks, not headline numbers.
-- Only HI-Small and LI-Small have been run, and the GNN and hybrid only on HI-Small. The Medium and Large sets are not run: the feature pipeline holds everything in memory and needs roughly 1.1 KB per transaction at peak (7.5 GB for 6.9M rows), so HI-Medium would need about 34 GB.
+- Only HI-Small and LI-Small have been run. The Medium and Large sets are not run: the feature pipeline holds everything in memory and needs roughly 1.1 KB per transaction at peak (7.5 GB for 6.9M rows), so HI-Medium would need about 34 GB.
 - Streaming runs one ordered partition and one worker (~10K txn/s). Redis holds 7 days of events per account in memory.
 - Only the LightGBM model is served online; the GNN needs neighbour sampling at request time and is not wired into the stream.
 - Redpanda is the single-node dev container: the Compose file is a demo, not a production deployment (no auth, replication or persistence tuning).

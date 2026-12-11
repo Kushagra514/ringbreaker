@@ -14,3 +14,7 @@ reports/seeds/*/gnn_artifacts/
 reports/seeds/*/*.txt
 reports/seeds/*/*.npz
 reports/*.npz
+reports/li-small/**/gnn_artifacts/
+reports/li-small/**/*.txt
+reports/li-small/**/*.npz
+reports/li-small/rings/
