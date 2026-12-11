@@ -40,8 +40,10 @@ def psi_from_props(ref: np.ndarray, cur: np.ndarray) -> float:
 
 
 def make_edges(ref_values: np.ndarray) -> np.ndarray:
-    """Bin edges from reference quantiles. Scores are extremely skewed (most are ~0), so the top
-    1% and 0.1% get their own bins: that is where alerts happen. Duplicate edges collapse."""
+    """Bin edges from reference quantiles: the deciles plus the 99th percentile. Scores are extremely
+    skewed (most are ~0), so the top 1% gets its own bin: that is where alerts happen. The slice drops
+    the first and last entries of _QUANTILES (0 and 0.999), so there is no separate top-0.1% bin.
+    Duplicate edges collapse."""
     v = ref_values[~np.isnan(ref_values)]
     return np.unique(np.quantile(v, _QUANTILES)[1:-1] if len(v) else np.array([]))
 
