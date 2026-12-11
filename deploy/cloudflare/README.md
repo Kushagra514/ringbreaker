@@ -1,4 +1,4 @@
-# Static console demo on Cloudflare
+# Static console demo on Cloudflare Pages
 
 The investigator console without a server: a Worker answers the console's batch endpoints (`/api/summary`,
 `/api/rings`, `/api/rings/{id}`) from one saved case file, ported from `console.py`. The live tab reports
@@ -7,6 +7,7 @@ The investigator console without a server: a Worker answers the console's batch 
 ```bash
 cd deploy/cloudflare
 mkdir -p public && cp ../../src/ringbreaker/static/console.html public/index.html
-cp ../../reports/rings/HI-Small.cases.json src/cases.json      # written by `ringbreaker rings`
-npx wrangler deploy
+cp src/index.js public/_worker.js                                  # Pages runs it in front of the assets
+cp ../../reports/rings/HI-Small.cases.json public/cases.json       # written by `ringbreaker rings`
+npx wrangler pages deploy public --project-name ringbreaker --branch main
 ```

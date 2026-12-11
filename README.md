@@ -18,7 +18,7 @@
 
 </div>
 
-**Live demo:** [investigator console](https://ringbreaker-console.garaj-car-care.workers.dev) on the saved IBM AMLworld HI-Small rings (151 rings, graph and per-transaction reasons; the streaming tab needs the Kafka stack and is off).
+**Live demo:** [investigator console](https://ringbreaker.pages.dev) on the saved IBM AMLworld HI-Small rings (151 rings, graph and per-transaction reasons; the streaming tab needs the Kafka stack and is off).
 
 > [!NOTE]
 > **In one paragraph.** RingBreaker takes a stream of payments and answers three questions: *is this
